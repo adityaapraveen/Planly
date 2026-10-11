@@ -12,6 +12,17 @@
 .plan-controls textarea { resize: vertical; }
 .plan-muted { font-size: 12px; color: var(--neutral-500); margin: 10px 0 16px; }
 .plan-controls h2 { margin: 24px 0 10px; font-size: 16px; }
+.plan-history-list { list-style: none; padding: 0; margin: 0; max-height: 420px; overflow-y: auto; }
+.plan-history-card { border: 1px solid var(--neutral-200); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+.plan-history-card.active { border-color: var(--primary-600); background: var(--primary-50); }
+.plan-history-meta { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.plan-history-meta span { color: var(--neutral-500); }
+.plan-history-prompt { font-size: 12px; margin-top: 8px; overflow-wrap: anywhere; }
+.plan-history-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.plan-quality { padding: 14px; margin: 16px 0; border: 1px solid var(--neutral-200); border-radius: 8px; font-size: 13px; }
+.plan-quality summary { cursor: pointer; font-weight: 600; }
+.plan-quality ul { padding-left: 20px; }
+.plan-quality li { margin: 8px 0; }
 .plan-example { display: block; text-align: left; width: 100%; padding: 12px; margin-bottom: 8px; border: 1px solid var(--neutral-200); border-radius: 8px; background: var(--neutral-25); color: var(--neutral-800); font: inherit; cursor: pointer; }
 .plan-example span { display: block; font-size: 12px; margin-top: 4px; color: var(--neutral-500); }
 .plan-controls details { margin-top: 20px; font-size: 13px; }

@@ -1,10 +1,14 @@
 import { app } from "./app.js";
 import { config } from "./config/config.js";
 import { prisma } from './config/prisma.js'
+import { recoverPlanJobs, waitForPlanJobs } from './services/plan-job.service.js'
 import {
     recoverInterruptedAnalyses,
     waitForActiveAnalyses
 } from './services/analysis-runner.service.js'
+
+// Finish recovery before accepting new generation requests.
+await recoverPlanJobs().catch(() => console.error('Could not recover plan jobs; check database migrations'))
 
 const server = app.listen(config.PORT, () => {
     console.log('Server running at PORT: ', config.PORT)
@@ -24,7 +28,7 @@ const shutdown = (signal) => {
 
     server.close(async () => {
         await Promise.race([
-            waitForActiveAnalyses(),
+            Promise.allSettled([waitForActiveAnalyses(), waitForPlanJobs()]),
             new Promise((resolve) => setTimeout(resolve, 30_000))
         ])
         await prisma.$disconnect()

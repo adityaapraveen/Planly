@@ -14,6 +14,7 @@ model User {
   password String
 
   projects            Project[]
+  generatedPlans      GeneratedPlan[]
   refreshSessions     RefreshSession[]
   findingReviewEvents AnalysisIssueReviewEvent[]
 
@@ -21,6 +22,25 @@ model User {
   updatedAt DateTime @updatedAt
 
   @@map("users")
+}
+
+model GeneratedPlan {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  prompt    String
+  mode      String
+  status    String   @default("PENDING")
+  result    Json?
+  error     String?
+  starred   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@map("generated_plans")
 }
 
 model Project {

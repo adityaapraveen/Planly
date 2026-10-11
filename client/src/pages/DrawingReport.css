@@ -638,6 +638,7 @@
 }
 
 .issue-sidebar-header {
+  flex: 0 0 auto;
   padding: var(--space-4);
   border-bottom: 1px solid var(--neutral-100);
 }
@@ -715,14 +716,19 @@
 }
 
 .issue-list {
+  min-height: 0;
   padding: var(--space-3);
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
 
 .issue-card {
+  flex: 0 0 auto;
+  min-width: 0;
   text-align: left;
   border: 1px solid var(--neutral-100);
   border-radius: var(--radius-md);
@@ -803,12 +809,16 @@
 
 .issue-card-head {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
 }
 
 .issue-card h4 {
+  min-width: 0;
   font-size: var(--font-size-sm);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
 }
 
 .issue-card p {
@@ -826,6 +836,7 @@
 }
 
 .issue-card .sev {
+  flex: 0 0 auto;
   border-radius: 999px;
   padding: 2px 8px;
   font-size: 11px;

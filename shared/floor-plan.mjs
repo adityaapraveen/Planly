@@ -227,6 +227,12 @@ export function validateAIPlacement(base, placement) {
     if (![0, 1].includes(proposed.side) || !Number.isFinite(proposed.y) || !Number.isFinite(proposed.height)) { errors.push(`Invalid coordinates: ${room.name}`); continue }
     const minimum = room.name === 'Flexible space' ? 1.8 : minDepth(room.name)
     if (proposed.height < minimum - tolerance) errors.push(`${room.id} depth must be at least ${minimum} m`)
+    if (/Bedroom|Living|Lounge|Office|Dining/.test(room.name)) {
+      const clearWidth = widths[proposed.side] - 0.15, clearDepth = proposed.height - 0.15
+      const minimumArea = /Living|Lounge/.test(room.name) ? 12 : /Office/.test(room.name) ? 6 : /Dining/.test(room.name) ? 8 : 9
+      if (clearWidth * clearDepth < minimumArea - tolerance) errors.push(`${room.id} clear area must be at least the ${minimumArea} m² concept target`)
+      if (Math.max(clearWidth, clearDepth) / Math.min(clearWidth, clearDepth) > 3) errors.push(`${room.id} clear aspect ratio exceeds 3:1`)
+    }
     if (proposed.y < base.building.y - tolerance || proposed.y + proposed.height > base.building.y + base.building.height + tolerance) errors.push(`${room.id} exceeds the building bounds`)
     if (/Bedroom|Living|Lounge|Office|Dining/.test(room.name) && Math.max(widths[proposed.side], proposed.height) / Math.min(widths[proposed.side], proposed.height) > 3) errors.push(`${room.id} aspect ratio exceeds 3:1`)
   }
@@ -244,7 +250,7 @@ export function validateAIPlacement(base, placement) {
   }
   const stairs = base.rooms.filter(room => room.name === 'Stairs').map(room => placement.rooms.find(item => item.id === room.id)).filter(Boolean)
   if (stairs.some(room => room.side !== stairs[0].side || Math.abs(room.y - stairs[0].y) > tolerance || Math.abs(room.height - stairs[0].height) > tolerance)) errors.push('Stair side, y and height must match across floors')
-  return [...new Set(errors)].slice(0, 16)
+  return [...new Set(errors)]
 }
 
 export function selectPlanFloor(plan, floorId) {

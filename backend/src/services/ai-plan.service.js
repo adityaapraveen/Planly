@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { buildFloorPlan, validateAIPlacement } from '../../../shared/floor-plan.mjs'
 import { AppError } from '../utils/AppError.js'
+import { planQualityReport } from '../../../shared/plan-quality.mjs'
 
 const placementSchema = z.object({
   leftWidth: z.number().finite().positive(),
@@ -24,6 +25,7 @@ On EVERY floor, rooms in each side must tile from building.y to building.y + bui
 Stairs must have identical side, y and height across floors. All rooms connect directly to the corridor.
 Minimum depths: bathroom/utility/flexible space 1.8, stairs 3.2, bedroom/lounge 2.7, living 2.8, other 2.4 m.
 Bedroom/living/lounge/office/dining aspect ratio <=3:1. Prefer good room proportions and group kitchen/dining; respond to requested ordering and privacy when feasible.
+Subtract 0.15 m from width and depth to get clear dimensions. Minimum clear areas: bedroom 9, living/lounge 12, office 6, dining 8 m2. Clear aspect ratio <=3:1. These are concept targets, not code rules.
 You can rearrange room order, change column allocation and depths, and shift the corridor. Exterior envelope and full-depth corridor topology are fixed.
 Furniture clearance, stair rise/run, structure and code compliance are not solved. Disclose preferences outside this topology. Never claim compliance.`
   const context = {
@@ -35,7 +37,8 @@ Furniture clearance, stair rise/run, structure and code compliance are not solve
     let response
     try {
       response = await generate({ systemPrompt, userPrompt: JSON.stringify({ ...context, correctionErrors: feedback }), temperature: 0 })
-    } catch {
+    } catch (error) {
+      console.warn(JSON.stringify({ event: 'plan_layout_provider_error', errorName: error?.name || 'Error', status: Number.isFinite(error?.status) ? error.status : undefined }))
       throw new AppError('AI layout provider is unavailable. Please try again.', 502)
     }
     let placement
@@ -45,7 +48,7 @@ Furniture clearance, stair rise/run, structure and code compliance are not solve
       feedback = ['Response must match the exact JSON schema, with numeric metres, side 0/1 and every room id.']
       continue
     }
-    feedback = validateAIPlacement(base, placement)
+    feedback = validateAIPlacement(base, placement).slice(0, 16)
     if (feedback.length) {
       // Supply the previous proposal so the model can repair specific mistakes.
       context.previousProposal = placement
@@ -55,8 +58,8 @@ Furniture clearance, stair rise/run, structure and code compliance are not solve
     plan.version = 'ai-corridor-layout-v1'
     plan.assumptions = plan.assumptions.filter(note => !note.includes('generator does not optimize'))
     plan.assumptions.push('AI chose room sides, order, depths and corridor split; rectangular envelope, assigned floors and full-depth corridor remain constrained.', ...placement.designNotes)
-    plan.checks = ['Required rooms preserved on assigned floors', 'Building bounds checked', 'No room gaps or overlaps within 1 mm tolerance', 'Minimum column widths and room depths checked', 'Habitable-room aspect ratio at most 3:1', 'Continuous 1.2 m corridor with room openings', ...(base.floors.length > 1 ? ['Stair reservations align across floors'] : [])]
-    return { plan, layoutValidation: { status: 'passed', attempts: attempts + 1, corrected: attempts > 0, topology: 'full-depth corridor with two room columns' } }
+    plan.checks = ['Required rooms preserved on assigned floors', 'Building bounds checked', 'No room gaps or overlaps within 1 mm tolerance', 'Minimum column widths and room depths checked', 'Habitable-room clear area concept targets checked', 'Habitable-room clear aspect ratio at most 3:1', 'Continuous 1.2 m corridor with room openings', ...(base.floors.length > 1 ? ['Stair reservations align across floors'] : [])]
+    return { plan, quality: planQualityReport(plan), layoutValidation: { status: 'passed', attempts: attempts + 1, corrected: attempts > 0, topology: 'full-depth corridor with two room columns' } }
   }
   throw new AppError(`AI could not produce a valid layout after 3 attempts. ${feedback.slice(0, 4).join('; ')}`, 422)
 }
