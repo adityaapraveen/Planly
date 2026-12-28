@@ -6,6 +6,8 @@ import { questionRateLimit } from '../middlewares/rateLimits.js'
 import { AppError } from '../utils/AppError.js'
 import { prisma } from '../config/prisma.js'
 import { enqueuePlan } from '../services/plan-job.service.js'
+import { generateAIResponse } from '../services/ai/ai.service.js'
+import { interpretEdit, revise } from '../services/plan-revision.service.js'
 import { buildFloorPlan, parsePlanPrompt } from '../../../shared/floor-plan.mjs'
 import { planQualityReport } from '../../../shared/plan-quality.mjs'
 export { requirementsSchema } from '../services/plan-generation.service.js'
@@ -14,6 +16,38 @@ export const planRouter = express.Router()
 planRouter.use(requireAuth)
 const requestSchema = z.object({ prompt: z.string().trim().min(8).max(2000) }).strict()
 const idSchema = z.string().uuid()
+const editSchema = z.object({
+  edit: z.string().trim().min(1).max(500),
+  selection: z.string().max(80).nullish(),
+  scope: z.enum(['all','floor-1','floor-2','floor-3']).default('all')
+}).strict()
+
+async function revisionSource(req) {
+  const record = await prisma.generatedPlan.findFirst({
+    where: {id:idSchema.parse(req.params.id), userId:req.user.id, status:'COMPLETED'}
+  })
+  if (!record?.result?.plan) throw new AppError('Completed plan not found.',404)
+  return record
+}
+
+planRouter.post('/:id/interpret', questionRateLimit, asyncHandler(async (req,res)=>{
+  const input = editSchema.parse(req.body)
+  const parent = await revisionSource(req)
+  const edit = await interpretEdit(parent.result,input,generateAIResponse)
+  res.json({success:true,data:{edit}})
+}))
+
+planRouter.post('/:id/revisions', asyncHandler(async (req,res)=>{
+  const input = editSchema.parse(req.body)
+  const parent = await revisionSource(req)
+  // Replay the command on the stored plan. Browser coordinates are never trusted.
+  const result = { ...revise(parent.result,input), parentId:parent.id }
+  const record = await prisma.generatedPlan.create({data:{
+    userId:req.user.id, title:input.edit.slice(0,80), prompt:parent.prompt,
+    mode:'revision', status:'COMPLETED', result
+  }})
+  res.status(201).json({success:true,data:{record}})
+}))
 planRouter.post('/generate', questionRateLimit, asyncHandler(async (req, res) => {
   const { prompt } = requestSchema.parse(req.body)
   const job = await enqueuePlan(req.user.id, prompt)

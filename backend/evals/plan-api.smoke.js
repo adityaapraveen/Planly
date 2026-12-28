@@ -28,6 +28,15 @@ try {
   const listed = (await (await request('')).json()).data.records
   assert.equal(listed.length, 1)
   assert.equal(listed[0].starred, true)
+  const edit = { method: 'POST', body: {edit: 'Lock Living'} }
+  assert.equal((await request('/'+record.id+'/revisions', ids[1], edit)).status,404)
+  assert.equal((await request('/'+record.id+'/interpret', ids[1], edit)).status,404)
+  const revision = await request('/'+record.id+'/revisions',ids[0],edit)
+  assert.equal(revision.status,201)
+  const revised = (await revision.json()).data.record.result
+  assert.equal(revised.parentId,record.id)
+  assert.equal(revised.plan.rooms[0].locked,true)
+  assert.ok(!(await (await request('/'+record.id)).json()).data.record.result.plan.rooms[0].locked)
   assert.equal((await request(`?cursor=${record.id}`, ids[1])).status, 404)
   assert.equal((await fetch(`${origin}/api/plans`)).status, 401)
   const job = await prisma.generatedPlan.create({ data: { userId: ids[0], title: 'Job fixture', mode: 'ai', prompt } })

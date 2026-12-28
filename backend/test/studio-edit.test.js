@@ -39,3 +39,13 @@ test('check actual swing quadrant and reduce warnings without moving stairs', ()
   assert.equal(changed.requirements.bathrooms,4)
   assert.equal(big.requirements.bathrooms,3)
 })
+
+import { interpretEdit, revise } from '../src/services/plan-revision.service.js'
+
+test('AI instructions are validated before preview and replayed from the original',async()=>{
+  const request={edit:'Please expand the living room slightly'}
+  const edit=await interpretEdit({plan},request,async()=>JSON.stringify({edit:'grow D01 by 20 cm'}))
+  assert.equal(revise({plan},{edit}).plan.rooms[0].height,3.9667)
+  await assert.rejects(interpretEdit({plan},request,async()=>'{"edit":"destroy the plan"}'))
+  await assert.rejects(interpretEdit({plan},request,async()=>'{"edit":null}'))
+})
