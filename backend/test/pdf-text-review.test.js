@@ -62,3 +62,61 @@ test('OCR on a synthetic image works offline and identifies the text as OCR', as
     assert.equal(result.issues[0].hasLocation, false)
     assert.match(result.issues[0].explanation, /^OCR/)
 })
+
+const reply = issues => async () => ({
+    content: JSON.stringify({ sheetNumber: null, title: null, issues }),
+    model: 'fixture:free'
+})
+
+test('separate room labels cannot establish a conflict even if PDF extraction joins them', async () => {
+    const labels = ['LIVING D01', 'KITCHEN D02']
+    const result = await review({
+        page: { ...page, nativeText: labels.join(' '), nativeArtifacts: { items: labels.map(text => ({ text })) } },
+        generate: async input => {
+            assert.deepEqual(JSON.parse(input.userPrompt).lines, labels)
+            return reply([
+                { ...issue, quote: labels.join(' ') },
+                { ...issue, quote: labels[0], otherQuote: labels[1] }
+            ])()
+        }
+    })
+    assert.deepEqual(result.issues, [])
+})
+
+test('a quoted contradiction needs both statements and a shared subject', async () => {
+    const first = 'Panel P12 shall remain'
+    const second = 'Panel P12 shall be removed'
+    const result = await review({
+        page: { ...page, nativeText: [first, second].join('\n') },
+        generate: reply([{ ...issue, quote: first, otherQuote: second }])
+    })
+    assert.equal(result.issues.length, 1)
+    assert.ok(result.issues[0].explanation.includes(second))
+    await assert.rejects(review({ generate: reply([{ ...issue, otherQuote: 'Invented text' }]) }), /cite/)
+})
+
+test('metric widths are compared per tag, citation order is deduplicated and the first entry is pinned', async () => {
+    const first = 'DOOR D01 WIDTH 900 mm'
+    const second = 'D01 width: 0.75 m'
+    const lines = [first, 'D01 width 90 cm', second, 'D02 width 65 cm', 'D02 clear width 900 mm']
+    const result = await review({
+        page: { ...page, nativeText: lines.join('\n'), nativeArtifacts: {
+            items: lines.map(text => ({ text, normalizedBounds: box }))
+        } },
+        generate: reply([{ ...issue, quote: second, otherQuote: first }])
+    })
+    assert.equal(result.issues.length, 1)
+    assert.equal(result.issues[0].category, 'Door width check')
+    assert.equal(result.issues[0].hasLocation, true)
+    assert.match(result.issues[0].explanation, /900 mm.*0.75 m/)
+})
+
+test('OCR pairs two explicit dimensions without model help and ignores equivalent or unitless widths', async () => {
+    const result = await review({
+        page: { pageNumber: 2 }, generate: reply([]),
+        readScan: async () => 'D02 width 850 mm\nD02 width 0.65 m\nD03 width 90 cm\nD03 width 900 mm\nD03 width 600'
+    })
+    assert.equal(result.issues.length, 1)
+    assert.match(result.issues[0].explanation, /OCR.*850 mm.*0.65 m/)
+    assert.equal(result.issues[0].hasLocation, false)
+})
