@@ -120,6 +120,10 @@ export const renderPdfPages = async ({ drawingId, pdfPath }) => {
         throw new Error('Drawing not found', 404)
     }
 
+    if (pdfPath.startsWith('db:')) {
+        const { renderHostedPdf } = await import('./hosted-pdf.service.js')
+        return renderHostedPdf(drawingId, pdfPath)
+    }
     await fs.mkdir(OUTPUT_DIR, {
         recursive: true
     })

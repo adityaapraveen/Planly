@@ -5,7 +5,7 @@ import { asyncHandler } from '../middlewares/asyncHandler.js'
 import { questionRateLimit } from '../middlewares/rateLimits.js'
 import { AppError } from '../utils/AppError.js'
 import { prisma } from '../config/prisma.js'
-import { enqueuePlan } from '../services/plan-job.service.js'
+import { enqueuePlan, expireInterruptedPlans } from '../services/plan-job.service.js'
 import { generateAIResponse } from '../services/ai/ai.service.js'
 import { interpretEdit, revise } from '../services/plan-revision.service.js'
 import { buildFloorPlan, parsePlanPrompt } from '../../../shared/floor-plan.mjs'
@@ -62,12 +62,14 @@ planRouter.post('/local', asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: { record } })
 }))
 planRouter.get('/', asyncHandler(async (req, res) => {
+  await expireInterruptedPlans(req.user.id)
   const cursor = req.query.cursor ? idSchema.parse(req.query.cursor) : undefined
   if (cursor && !await prisma.generatedPlan.findFirst({ where: { id: cursor, userId: req.user.id }, select: { id: true } })) throw new AppError('Plan not found', 404)
   const records = await prisma.generatedPlan.findMany({ where: { userId: req.user.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 11, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}), select: { id: true, title: true, prompt: true, mode: true, status: true, starred: true, createdAt: true, error: true } })
   res.json({ success: true, data: { records: records.slice(0, 10), nextCursor: records.length > 10 ? records[9].id : null } })
 }))
 planRouter.get('/:id', asyncHandler(async (req, res) => {
+  await expireInterruptedPlans(req.user.id)
   const record = await prisma.generatedPlan.findFirst({ where: { id: idSchema.parse(req.params.id), userId: req.user.id } })
   if (!record) throw new AppError('Plan not found', 404)
   res.json({ success: true, data: { record } })

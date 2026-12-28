@@ -163,12 +163,25 @@ const envSchema = z.object({
     }
 })
 
-const parsed = envSchema.safeParse(process.env)
+const parsed = envSchema.safeParse(process.env.VERCEL === '1' ? {
+    ...process.env,
+    NODE_ENV: 'prod',
+    PORT: '3000',
+    TRUST_PROXY_HOPS: '1',
+    CLIENT_URL: 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'planly-swart-six.vercel.app'),
+    AI_PROVIDER: 'openrouter',
+    AI_REQUIRE_FREE_MODELS: 'true',
+    AI_EMBEDDING_ENABLED: 'false',
+    AI_RERANK_ENABLED: 'false',
+    AI_REQUEST_TIMEOUT_MS: '55000',
+    AI_MAX_RETRIES: '0',
+    OCR_ENABLED: 'false'
+} : process.env)
 
 if (!parsed.success) {
     console.error("Invalid ENV's")
-    console.error(parsed.error.issues)
-    process.exit(1)
+    console.error(parsed.error.issues.map(issue => issue.path.join('.')))
+    throw new Error('Invalid backend configuration')
 }
 
 export const config = {

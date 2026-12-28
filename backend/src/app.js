@@ -45,6 +45,7 @@ if (config.NODE_ENV === 'dev') {
 }
 
 app.use('/api/v1/health', healthRouter)
+app.use('/api/health', healthRouter)
 app.use('/api/assets', assetRouter)
 app.use('/api', apiRateLimit)
 app.use('/api/auth', authRateLimit, authRouter)

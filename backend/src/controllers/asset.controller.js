@@ -2,15 +2,18 @@ import { prisma } from '../config/prisma.js'
 import { asyncHandler } from '../middlewares/asyncHandler.js'
 import { AppError } from '../utils/AppError.js'
 import { verifySignedAssetRequest } from '../utils/asset-url.js'
-import { resolveStoredAsset } from '../services/local-storage.service.js'
+import { readAsset, resolveStoredAsset } from '../services/local-storage.service.js'
 
-const sendAsset = (res, assetPath, fileName) => {
+const sendAsset = async (res, assetPath, fileName) => {
     res.setHeader('Cache-Control', 'private, max-age=300')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader(
         'Content-Disposition',
         `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`
     )
+    if (assetPath.startsWith('db:')) {
+        return res.type(assetPath.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg').send(await readAsset(assetPath))
+    }
     res.sendFile(resolveStoredAsset(assetPath))
 }
 
@@ -28,7 +31,7 @@ export const getDrawingFile = asyncHandler(async (req, res) => {
     })
 
     if (!drawing) throw new AppError('Drawing not found', 404)
-    sendAsset(res, drawing.filePath, drawing.fileName)
+    await sendAsset(res, drawing.filePath, drawing.fileName)
 })
 
 export const getDrawingRegionImage = asyncHandler(async (req, res) => {
@@ -52,7 +55,7 @@ export const getDrawingRegionImage = asyncHandler(async (req, res) => {
     if (!region?.imagePath || !region.imageName) {
         throw new AppError('Drawing page region not found', 404)
     }
-    sendAsset(res, region.imagePath, region.imageName)
+    await sendAsset(res, region.imagePath, region.imageName)
 })
 
 export const getDrawingPageImage = asyncHandler(async (req, res) => {
@@ -75,5 +78,5 @@ export const getDrawingPageImage = asyncHandler(async (req, res) => {
     })
 
     if (!page) throw new AppError('Drawing page not found', 404)
-    sendAsset(res, page.imagePath, page.imageName)
+    await sendAsset(res, page.imagePath, page.imageName)
 })

@@ -4,7 +4,7 @@ export const refreshCookieOptions = {
     httpOnly: true,
     secure: config.NODE_ENV === 'prod',
     sameSite:
-        config.NODE_ENV === 'prod'
+        config.NODE_ENV === 'prod' && process.env.VERCEL !== '1'
             ? 'none'
             : 'lax',
     maxAge:

@@ -1,5 +1,6 @@
 import { prisma } from '../config/prisma.js'
 import { processAnalysisRun } from './analysis.service.js'
+import { waitUntil } from '@vercel/functions'
 
 const MAX_CONCURRENT_ANALYSES = 2
 const activeAnalyses = new Map()
@@ -44,6 +45,12 @@ const runNextAnalyses = () => {
  * PostgreSQL stores the run state; this process only limits local concurrency.
  */
 export const startAnalysis = ({ analysisId, drawingId, userId }) => {
+    if (process.env.VERCEL === '1') {
+        waitUntil(processAnalysisRun({ analysisId, userId }).catch(() => {
+            console.error('Hosted analysis failed', analysisId)
+        }))
+        return true
+    }
     if (
         activeAnalyses.has(analysisId) ||
         pendingAnalysisIds.has(analysisId)

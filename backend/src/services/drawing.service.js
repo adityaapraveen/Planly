@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { prisma } from '../config/prisma.js'
 import { AppError } from '../utils/AppError.js'
 import {
@@ -48,7 +49,11 @@ export const uploadProjectDrawing = async ({ userId, projectId, file, revisionOf
     }
 
     try {
-        await assertPdfFile(file.path)
+        if (file.buffer) {
+            const { validateHostedPdf } = await import('./hosted-pdf.service.js')
+            await validateHostedPdf(file.buffer)
+            file.path = 'db:' + randomUUID() + '.pdf'
+        } else await assertPdfFile(file.path)
     } catch (error) {
         await deleteStoredAssets([file.path])
         throw error
@@ -61,6 +66,7 @@ export const uploadProjectDrawing = async ({ userId, projectId, file, revisionOf
             data: {
                 fileName: file.originalname || file.filename,
                 filePath: file.path,
+                ...(file.buffer && { assets: { create: { path: file.path, content: file.buffer } } }),
                 mimeType: file.mimetype,
                 size: file.size,
                 projectId,

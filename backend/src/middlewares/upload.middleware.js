@@ -2,7 +2,7 @@ import multer from 'multer'
 import path from 'path'
 import crypto from 'crypto'
 
-export const MAX_DRAWING_SIZE_BYTES = 20 * 1024 * 1024
+export const MAX_DRAWING_SIZE_BYTES = (process.env.VERCEL === '1' ? 4 : 20) * 1024 * 1024
 
 const storage = multer.diskStorage({
     destination: (req, file, cb) =>{
@@ -26,7 +26,7 @@ const fileFilter = (req, file, cb) => {
 }
 
 export const uploadDrawing = multer({
-    storage,
+    storage: process.env.VERCEL === '1' ? multer.memoryStorage() : storage,
     fileFilter,
     limits: {
         fileSize: MAX_DRAWING_SIZE_BYTES

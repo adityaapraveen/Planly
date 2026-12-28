@@ -4,6 +4,14 @@ import { AppError } from '../utils/AppError.js'
 
 const STORAGE_ROOT = path.resolve('uploads')
 
+export const readAsset = async (assetPath) => {
+    if (!assetPath.startsWith('db:')) return fs.readFile(resolveStoredAsset(assetPath))
+    const { prisma } = await import('../config/prisma.js')
+    const asset = await prisma.drawingAsset.findUnique({ where: { path: assetPath } })
+    if (!asset) throw new AppError('Drawing asset not found', 404)
+    return Buffer.from(asset.content)
+}
+
 export const resolveStoredAsset = (assetPath) => {
     const resolvedPath = path.resolve(String(assetPath || ''))
     const isInsideStorage = resolvedPath === STORAGE_ROOT ||
@@ -32,7 +40,8 @@ export const assertPdfFile = async (filePath) => {
 }
 
 export const deleteStoredAssets = async (assetPaths) => {
-    const uniquePaths = [...new Set(assetPaths.filter(Boolean))]
+    // The database deletes its own assets by foreign key cascade.
+    const uniquePaths = [...new Set(assetPaths.filter(p => p && !p.startsWith('db:')))]
 
     await Promise.all(uniquePaths.map(async (assetPath) => {
         try {

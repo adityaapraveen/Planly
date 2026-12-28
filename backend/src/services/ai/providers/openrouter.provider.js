@@ -1,4 +1,4 @@
-import fs from 'fs/promises'
+import { readAsset } from '../../local-storage.service.js'
 import path from 'path'
 import OpenAI from 'openai'
 
@@ -21,8 +21,8 @@ const getClient = () => {
 }
 
 const imageToBase64 = async (imagePath) => {
-    const buffer = await fs.readFile(imagePath)
-    const ext = path.extname(imagePath).replace('.', '') || 'png'
+    const buffer = await readAsset(imagePath)
+    const ext = path.extname(imagePath) === '.jpg' ? 'jpeg' : 'png'
 
     return `data:image/${ext};base64,${buffer.toString('base64')}`
 }

@@ -145,6 +145,7 @@ model Drawing {
   revisions    Drawing[] @relation("DrawingRevisionHistory")
 
   pages DrawingPage[]
+  assets DrawingAsset[]
 
   analyses Analysis[]
 
@@ -153,6 +154,17 @@ model Drawing {
 
   @@index([revisionOfId])
   @@map("drawings")
+}
+
+// Small private files on serverless deployments. Keep binaries out of drawing list queries.
+model DrawingAsset {
+  path      String @id
+  content   Bytes
+  drawingId String
+  drawing   Drawing @relation(fields: [drawingId], references: [id], onDelete: Cascade)
+
+  @@index([drawingId])
+  @@map("drawing_assets")
 }
 
 model DrawingPage {

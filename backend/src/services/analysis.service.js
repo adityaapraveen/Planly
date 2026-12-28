@@ -155,6 +155,7 @@ export const requestDrawingAnalysis = async ({
     force = false
 }) => {
     const drawing = await findOwnedDrawing({ userId, drawingId })
+    await expireHostedAnalysis(drawingId)
 
     const activeAnalysis = await prisma.analysis.findFirst({
         where: {
@@ -277,8 +278,8 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
 
     const startedAt = Date.now()
 
-    await prisma.analysis.update({
-        where: { id: run.id },
+    const claim = await prisma.analysis.updateMany({
+        where: { id: run.id, ...(process.env.VERCEL === '1' && {status:'PENDING'}) },
         data: {
             status: 'PROCESSING',
             startedAt: new Date(),
@@ -288,6 +289,7 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
             attempt: { increment: 1 }
         }
     })
+    if (!claim.count) return
 
     await refreshDrawingStatus(run.drawingId)
 
@@ -438,12 +440,22 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
     }
 }
 
+async function expireHostedAnalysis(drawingId) {
+    if (process.env.VERCEL !== '1') return
+    const expired = await prisma.analysis.updateMany({
+        where: { drawingId, status: { in: ['PENDING','PROCESSING'] }, updatedAt: { lt: new Date(Date.now() - 330000) } },
+        data: { status: 'FAILED', errorCode: 'TIMEOUT', errorMessage: 'The hosted review timed out. Retry with fewer pages.', completedAt: new Date() }
+    })
+    if (expired.count) await refreshDrawingStatus(drawingId)
+}
+
 export const getDrawingAnalysis = async ({
     userId,
     drawingId,
     reviewMode = 'SUBMISSION_READINESS'
 }) => {
     await findOwnedDrawing({ userId, drawingId })
+    await expireHostedAnalysis(drawingId)
 
     const analysis = await prisma.analysis.findFirst({
         where: { drawingId, reviewMode },

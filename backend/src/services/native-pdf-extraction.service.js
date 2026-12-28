@@ -1,4 +1,4 @@
-import fs from 'fs/promises'
+import { readAsset } from './local-storage.service.js'
 
 import { getDocument, Util } from 'pdfjs-dist/legacy/build/pdf.mjs'
 
@@ -136,7 +136,7 @@ export const buildNativePageArtifact = ({ pageNumber, viewport, textContent }) =
 }
 
 export const extractNativePdfArtifacts = async ({ pdfPath, pageNumbers }) => {
-    const data = new Uint8Array(await fs.readFile(pdfPath))
+    const data = new Uint8Array(await readAsset(pdfPath))
     const loadingTask = getDocument({ data, useSystemFonts: true })
     const document = await loadingTask.promise
 

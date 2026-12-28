@@ -1,6 +1,15 @@
 import { prisma } from '../config/prisma.js'
 import { AppError } from '../utils/AppError.js'
 import { generatePlanFromPrompt } from './plan-generation.service.js'
+import { waitUntil } from '@vercel/functions'
+
+export async function expireInterruptedPlans(userId) {
+  if (process.env.VERCEL !== '1') return
+  await prisma.generatedPlan.updateMany({
+    where: { userId, status: { in: ['PENDING','PROCESSING'] }, updatedAt: { lt: new Date(Date.now() - 330000) } },
+    data: { status:'FAILED', error:'The server timed out. Generate again to retry.' }
+  })
+}
 
 const queue = [], active = new Set()
 function pump() {
@@ -22,6 +31,7 @@ export async function runPlanJob(id, generate = generatePlanFromPrompt) {
   }
 }
 export async function enqueuePlan(userId, prompt) {
+  await expireInterruptedPlans(userId)
   const job = await prisma.$transaction(async tx => {
     // Serialize admission per account so concurrent requests cannot bypass quotas.
     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${userId}))`
@@ -32,7 +42,11 @@ export async function enqueuePlan(userId, prompt) {
     if (today >= 10) throw new AppError('Daily AI plan limit reached (10 attempts per UTC day).', 429)
     return tx.generatedPlan.create({ data: { userId, prompt, title: prompt.slice(0, 80), mode: 'ai' } })
   })
-  queue.push(job.id); setImmediate(pump)
+  if (process.env.VERCEL === '1') {
+    waitUntil(runPlanJob(job.id).catch(() => console.error('Failed to persist plan job', job.id)))
+  } else {
+    queue.push(job.id); setImmediate(pump)
+  }
   return job
 }
 export async function recoverPlanJobs() {

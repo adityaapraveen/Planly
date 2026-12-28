@@ -189,7 +189,8 @@ export const ensureHighResolutionRegions = async ({ drawingId, pdfPath, pages })
         region
     ]))
 
-    for (const page of pages) {
+    // Vercel renders a title crop with each overview in the same database transaction.
+    for (const page of pdfPath.startsWith('db:') ? [] : pages) {
         const dimensions = page.nativeArtifacts?.page
         if (!dimensions?.width || !dimensions?.height) continue
 

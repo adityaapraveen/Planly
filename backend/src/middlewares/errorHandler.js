@@ -10,7 +10,7 @@ export const errorHandler = (error, req, res, next) => {
         (isUploadTooLarge ? 413 : null) ||
         (isPrismaValidationError || isZodError ? 400 : 500)
     const message = isUploadTooLarge
-        ? 'PDF must be 20MB or smaller'
+        ? (process.env.VERCEL === '1' ? 'PDF must be 4 MB or smaller' : 'PDF must be 20 MB or smaller')
         : isZodError
             ? 'Invalid request payload'
             : isPrismaValidationError
