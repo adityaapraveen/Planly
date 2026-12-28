@@ -5,6 +5,13 @@
    ============================================ */
 
 :root {
+  --planly-sky:
+    radial-gradient(ellipse 68% 80% at 96% 8%, #ffe2d9 0%, transparent 75%),
+    radial-gradient(ellipse 74% 80% at 6% 2%, #b4d5ff 0%, transparent 70%),
+    radial-gradient(ellipse 66% 100% at 90% 96%, #9be4eb 0%, transparent 78%),
+    linear-gradient(140deg, #c5c4fc, #eef4ff 48%, #b1ccfa);
+  --glass-surface: rgba(255, 255, 255, .72);
+  --glass-blur: blur(24px) saturate(135%);
   /* — Color Palette — */
   --color-white: #ffffff;
   --color-black: #0a0a0b;
@@ -57,7 +64,7 @@
   --danger-700: #b91c1c;
 
   /* — Typography — */
-  --font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-family: -apple-system, BlinkMacSystemFont, Inter, ui-sans-serif, 'Segoe UI', sans-serif;
   --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
   --font-size-xs:   0.75rem;    /* 12px */
   --font-size-sm:   0.8125rem;  /* 13px */
@@ -322,4 +329,20 @@ select {
 ::selection {
   background-color: var(--primary-100);
   color: var(--primary-900);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-surface: #f9fbff;
+    --glass-blur: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

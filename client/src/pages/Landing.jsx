@@ -1,202 +1,237 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import {
   ArrowRight,
-  CheckCircle2,
-  ChevronRight,
-  CircleDot,
-  FileSearch,
-  Layers3,
+  Box,
+  DraftingCompass,
+  FileDiff,
   ScanSearch,
   ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
 } from 'lucide-react'
+import { buildFloorPlan, parsePlanPrompt } from '../../../shared/floor-plan.mjs'
 import { useAuth } from '../hooks/useAuth'
 import './Landing.css'
 
-const capabilities = [
-  {
-    number: '01',
-    icon: Layers3,
-    title: 'Understand the drawing set',
-    description: 'Build a project-level sheet index and follow references across files before reviewing individual pages.',
-  },
-  {
-    number: '02',
-    icon: FileSearch,
-    title: 'Inspect every finding',
-    description: 'Move from an issue to its source page, location, confidence, and supporting evidence without losing context.',
-  },
-  {
-    number: '03',
-    icon: ShieldCheck,
-    title: 'Keep humans in control',
-    description: 'Confirm metadata and record reasoned finding decisions with reviewer identity and immutable history.',
-  },
+const hosted = import.meta.env.VITE_BACKEND_AVAILABLE === 'false'
+const home = buildFloorPlan(parsePlanPrompt('2 bedrooms, 1 bathroom on a 12 x 15 m plot'))
+const features = [
+  [
+    SlidersHorizontal,
+    'Move a wall',
+    'Ask to grow the living room by 30 cm. See which room gives up space, lock what matters and save the change as a revision.',
+  ],
+  [
+    ShieldCheck,
+    'Review the layout',
+    'Look for tight rooms, blocked door swings and awkward proportions. Preview a new distribution before moving partitions.',
+  ],
+  [
+    FileDiff,
+    'Check the handoff',
+    'Compare door tags with a DXF, check widths against a CSV schedule or see which rooms moved since a saved Planly revision.',
+  ],
 ]
+
+// Draw the actual sample as a lightweight vector study. The full orbit viewer loads in Studio.
+function SampleHouse() {
+  const [axon, setAxon] = useState(true)
+  const { x, y, width, height } = home.building
+  const path = (layer) =>
+    home.lines
+      .filter((l) => l.layer === layer)
+      .map(({ x1, y1, x2, y2 }) => `M${x1} ${y1}L${x2} ${y2}`)
+      .join(' ')
+  const walls = path('WALLS')
+  const center = 'translate(' + (-x - width / 2) + ' ' + (-y - height / 2) + ')'
+  return (
+    <section className="house-window" aria-label="Sample drawing">
+      <div className="house-title">
+        <span className="window-lights" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+        <strong>Garden House</strong>
+        <div className="house-switch">
+          <button aria-label="Show floor plan" aria-pressed={!axon} onClick={() => setAxon(false)}>
+            <DraftingCompass size={16} />
+            2D
+          </button>
+          <button aria-label="Show isometric drawing" aria-pressed={axon} onClick={() => setAxon(true)}>
+            <Box size={16} />
+            3D
+          </button>
+        </div>
+      </div>
+      <svg
+        className="house-study"
+        viewBox="-10 -6.5 20 13"
+        role="img"
+        aria-label="Two-bedroom concept with an entrance hall, living room, dining room and kitchen"
+      >
+        <defs>
+          <linearGradient id="ink" x1="0" y1="0" x2="1" y2=".4">
+            <stop stopColor="#35587e" />
+            <stop offset="1" stopColor="#122d55" />
+          </linearGradient>
+          <linearGradient id="slab" x1="0" y1="0" x2="1" y2="1">
+            <stop stopColor="#f3fcff" />
+            <stop offset="1" stopColor="#c7e0fa" />
+          </linearGradient>
+        </defs>
+        <g transform={axon ? 'matrix(.86 .51 .86 -.51 0 .28)' : 'scale(1 -1)'}>
+          <g transform={center}>
+            <rect
+              x={x - 0.26}
+              y={y - 0.26}
+              width={width + 0.52}
+              height={height + 0.52}
+              fill="url(#slab)"
+              stroke="#97b1ce"
+              strokeWidth=".035"
+            />
+            {home.rooms.map((r) => (
+              <rect
+                key={r.id}
+                x={r.x}
+                y={r.y}
+                width={r.width}
+                height={r.height}
+                fill={
+                  /Bedroom/.test(r.name) ? '#ffedda' : /Bathroom|Kitchen/.test(r.name) ? '#c4ece7' : '#fffdf9'
+                }
+              />
+            ))}
+            <g strokeWidth=".035" fill="none" strokeLinecap="round" strokeLinejoin="round">
+              <path d={path('FURNITURE')} fill="#fff" stroke="#718fae" />
+              <path d={path('DOORS')} stroke="#6284a6" strokeWidth=".043" />
+              <path d={path('WINDOWS')} stroke="#138bed" strokeWidth=".085" />
+              {axon &&
+                Array.from({ length: 12 }, (_, i) => (
+                  <path
+                    key={i}
+                    d={walls}
+                    transform={'translate(' + -0.038 * i + ' ' + 0.038 * i + ')'}
+                    stroke="url(#ink)"
+                    strokeWidth=".11"
+                  />
+                ))}
+              <path
+                d={walls}
+                transform={axon ? 'translate(-.456 .456)' : undefined}
+                stroke={axon ? '#87b2df' : '#24496e'}
+                strokeWidth=".09"
+              />
+            </g>
+            {!axon &&
+              home.rooms.map((r) => (
+                <text
+                  key={r.id}
+                  x={r.x + r.width / 2}
+                  y={-r.y - 0.48}
+                  transform="scale(1 -1)"
+                  textAnchor="middle"
+                  fontSize=".36"
+                  fill="#28496b"
+                >
+                  {r.name}
+                </text>
+              ))}
+          </g>
+        </g>
+      </svg>
+      <div className="house-caption">
+        <span>12 × 15 m plot</span>
+        <span>2 bedrooms</span>
+        <span>1 bathroom</span>
+      </div>
+    </section>
+  )
+}
 
 export function Landing() {
   const { isAuthenticated, loading } = useAuth()
-  const [scrolled, setScrolled] = useState(false)
-
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 10)
-    window.addEventListener('scroll', handleScroll, { passive: true })
-    return () => window.removeEventListener('scroll', handleScroll)
-  }, [])
-
   if (!loading && isAuthenticated) return <Navigate to="/dashboard" replace />
-
   return (
     <div className="landing">
-      <nav className={`landing-nav ${scrolled ? 'scrolled' : ''}`} aria-label="Primary navigation">
-        <Link to="/" className="landing-brand" aria-label="Planly home">
-          <span className="landing-brand-mark"><ScanSearch size={18} /></span>
-          <span>Planly</span>
+      <nav className="landing-nav" aria-label="Primary navigation">
+        <Link className="landing-brand" to="/">
+          <span>
+            <ScanSearch size={21} />
+          </span>
+          Planly
         </Link>
-        <div className="landing-nav-links">
-          <Link className="landing-link" to="/login">Sign in</Link>
-          <Link className="landing-button landing-button-small" to="/register">
-            Get started <ArrowRight size={14} />
+        <div>
+          <a href="#workflow">Features</a>
+          {!hosted && <Link to="/login">Sign in</Link>}
+          <Link className="landing-button" to={hosted ? '/plan-studio-demo' : '/register'}>
+            {hosted ? 'Open Studio' : 'Get started'}
+            <ArrowRight size={15} />
           </Link>
         </div>
       </nav>
-
       <main>
-        <section className="landing-hero">
-          <div className="landing-hero-copy">
-            <div className="landing-eyebrow"><CircleDot size={13} /> Architectural intelligence workspace</div>
-            <h1>Review drawing sets with <span>evidence, not guesswork.</span></h1>
-            <p>
-              Planly turns architectural PDFs into an inspectable project workspace—connecting sheets,
-              surfacing review risks, and keeping every AI-assisted finding tied to its source.
-            </p>
-            <div className="landing-hero-actions">
-              <Link className="landing-button" to="/register">Create your workspace <ArrowRight size={16} /></Link>
-              <a className="landing-button landing-button-secondary" href="#workflow">See the workflow</a>
-            </div>
-            <div className="landing-trust-row">
-              <span><CheckCircle2 size={15} /> Source-linked findings</span>
-              <span><CheckCircle2 size={15} /> Human review trail</span>
-              <span><CheckCircle2 size={15} /> Multiple review modes</span>
-            </div>
-          </div>
-
-          <div className="product-preview" aria-label="Planly drawing review workspace preview">
-            <div className="preview-window-bar">
-              <div className="preview-window-dots"><i /><i /><i /></div>
-              <span>Drawing review workspace</span>
-              <span className="preview-status"><i /> Evidence ready</span>
-            </div>
-            <div className="preview-shell">
-              <aside className="preview-sidebar">
-                <div className="preview-logo"><ScanSearch size={15} /> Planly</div>
-                <span className="preview-label">Workspace</span>
-                <div className="preview-nav-item"><span /> Overview</div>
-                <div className="preview-nav-item active"><span /> Drawings</div>
-                <div className="preview-nav-item"><span /> Decisions</div>
-              </aside>
-              <div className="preview-main">
-                <div className="preview-topline">
-                  <div><small>PROJECT / DRAWING SET</small><strong>North elevation review</strong></div>
-                  <span className="preview-mode">Submission readiness</span>
-                </div>
-                <div className="preview-content">
-                  <div className="preview-drawing">
-                    <span className="preview-sheet-tag">A-201 · North elevation</span>
-                    <div className="drawing-line line-a" />
-                    <div className="drawing-line line-b" />
-                    <div className="drawing-line line-c" />
-                    <div className="drawing-line line-d" />
-                    <div className="drawing-grid-block grid-one" />
-                    <div className="drawing-grid-block grid-two" />
-                    <div className="preview-pin pin-one">01</div>
-                    <div className="preview-pin pin-two">02</div>
-                  </div>
-                  <aside className="preview-findings">
-                    <div className="preview-findings-head"><span>Review findings</span><b>2 open</b></div>
-                    <article className="preview-finding active">
-                      <div><span className="severity warning">Medium</span><small>A-201 · Detail 4</small></div>
-                      <strong>Referenced head detail needs review</strong>
-                      <p>Source and target notation do not resolve to the same detail.</p>
-                      <span className="preview-source"><FileSearch size={12} /> View source evidence <ChevronRight size={12} /></span>
-                    </article>
-                    <article className="preview-finding">
-                      <div><span className="severity info">Review</span><small>A-601 · Door schedule</small></div>
-                      <strong>Door tag is missing schedule data</strong>
-                    </article>
-                  </aside>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="landing-proof" aria-label="Product principles">
-          <p>Designed for the handoff between drawing coordination, technical QA, and human approval.</p>
-          <div><span>Project context</span><i /><span>Traceable evidence</span><i /><span>Review decisions</span></div>
-        </section>
-
-        <section className="landing-workflow" id="workflow">
-          <div className="landing-section-heading">
-            <span className="landing-eyebrow"><Sparkles size={13} /> One connected review flow</span>
-            <h2>From a folder of PDFs to a reviewable decision.</h2>
-            <p>Planly keeps the source material, machine assistance, and reviewer judgment in the same workspace.</p>
-          </div>
-          <div className="landing-capability-grid">
-            {capabilities.map(({ number, icon: Icon, title, description }) => (
-              <article className="landing-capability" key={number}>
-                <div className="landing-capability-top"><span>{number}</span><Icon size={20} /></div>
-                <h3>{title}</h3>
-                <p>{description}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="landing-evidence-section">
-          <div className="landing-evidence-copy">
-            <span className="landing-eyebrow"><FileSearch size={13} /> Built for inspectability</span>
-            <h2>AI assistance that shows its work.</h2>
-            <p>
-              Planly does not hide uncertainty behind a score. Reviewers can inspect sheet metadata,
-              cross-sheet references, pinpointed findings, and the scope of every analysis.
-            </p>
-            <ul>
-              <li><CheckCircle2 size={16} /> Findings stay linked to sheet and page evidence</li>
-              <li><CheckCircle2 size={16} /> Missing or ambiguous references remain visible</li>
-              <li><CheckCircle2 size={16} /> Human corrections survive future analysis runs</li>
-            </ul>
-          </div>
-          <div className="evidence-card-stack">
-            <div className="evidence-card-label">EVIDENCE CHAIN</div>
-            <article className="evidence-card">
-              <div className="evidence-icon"><Layers3 size={18} /></div>
-              <div><span>Source sheet</span><strong>A-201 · North elevation</strong><small>Page 12 · Callout 4/A-501</small></div>
-              <ChevronRight size={16} />
-            </article>
-            <article className="evidence-card">
-              <div className="evidence-icon blue"><FileSearch size={18} /></div>
-              <div><span>Resolved target</span><strong>A-501 · Wall details</strong><small>Detail 4 · Reviewer confirmation pending</small></div>
-              <ChevronRight size={16} />
-            </article>
-            <div className="evidence-note"><ShieldCheck size={16} /> AI-assisted · Project drawing set · Source cited</div>
-          </div>
-        </section>
-
-        <section className="landing-cta">
+        <div className="landing-hero">
           <div>
-            <span className="landing-eyebrow">Start with one drawing set</span>
-            <h2>Make the next review easier to trust.</h2>
+            <div className="landing-overline">Plan Studio</div>
+            <h1>
+              A floor plan <br />
+              in <em>your words.</em>
+            </h1>
+            <p>
+              Describe your plot and rooms. Explore the result in 3D, refine it one wall at a time and take an
+              editable DXF into CAD.
+            </p>
+            <Link className="landing-button" to="/plan-studio-demo">
+              Open Plan Studio <ArrowRight size={18} />
+            </Link>
+            <small>Runs in your browser · No account required</small>
           </div>
-          <Link className="landing-button landing-button-light" to="/register">Create your workspace <ArrowRight size={16} /></Link>
+          <SampleHouse />
+        </div>
+        <section id="workflow" aria-label="Plan Studio features">
+          {features.map(([Icon, title, text]) => (
+            <article key={title}>
+              <Icon size={24} />
+              <h2>{title}</h2>
+              <p>{text}</p>
+            </article>
+          ))}
+        </section>
+        <section className="review-intro">
+          <div>
+            <div className="landing-overline">
+              Drawing review {hosted && ' · Requires a connected server'}
+            </div>
+            <h2>Already working with PDFs?</h2>
+            <p>
+              Index a project’s drawing set, follow references between sheets and review AI findings alongside
+              the source page. Save each decision with a reason and reviewer.
+            </p>
+            {!hosted && (
+              <Link to="/register">
+                Create a workspace <ArrowRight size={16} />
+              </Link>
+            )}
+          </div>
+          <div className="sheet-pair">
+            <div>
+              <span>Source sheet</span>
+              <strong>A-201 · North elevation</strong>
+              <small>Page 12 · Callout 4/A-501</small>
+            </div>
+            <div>
+              <span>Referenced detail</span>
+              <strong>A-501 · Wall details</strong>
+              <small>Detail 4 · Awaiting review</small>
+            </div>
+          </div>
         </section>
       </main>
-
-      <footer className="landing-footer">
-        <Link to="/" className="landing-brand"><span className="landing-brand-mark"><ScanSearch size={17} /></span><span>Planly</span></Link>
-        <p>Architectural intelligence with inspectable evidence.</p>
-        <span>© {new Date().getFullYear()} Planly</span>
+      <footer>
+        © {new Date().getFullYear()} Planly{' '}
+        <span>Concept drawings require professional review before construction.</span>
       </footer>
     </div>
   )

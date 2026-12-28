@@ -1,5 +1,12 @@
 .app-layout {
   min-height: 100vh;
+  background: linear-gradient(#f8faffaa,#f8faffed), var(--planly-sky);
+  background-attachment: fixed;
+}
+
+.app-layout:has(.plan-studio) {
+  background: var(--planly-sky);
+  background-attachment: fixed;
 }
 
 .app-layout-body {

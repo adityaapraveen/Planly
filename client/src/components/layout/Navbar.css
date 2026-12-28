@@ -2,9 +2,9 @@
   position: sticky;
   top: 0;
   height: var(--navbar-height);
-  background: rgba(249, 251, 253, 0.88);
-  backdrop-filter: blur(18px) saturate(160%);
-  border-bottom: 1px solid var(--surface-border);
+  background: var(--glass-surface);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid #ffffffba;
   z-index: var(--z-sticky);
   display: flex;
   align-items: center;
