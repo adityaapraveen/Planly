@@ -30,7 +30,7 @@ export function parsePlanPrompt(prompt) {
   }
 }
 
-const minDepth = name => /^Bathroom|Utility/.test(name) ? 1.8 : /^Stair/.test(name) ? 3.2 : /^Bedroom|Lounge/.test(name) ? 2.7 : /^Living/.test(name) ? 2.8 : 2.4
+export const minDepth = name => name === 'Flexible space' ? 1.8 : /^Bathroom|Utility/.test(name) ? 1.8 : /^Stair/.test(name) ? 3.2 : /^Bedroom|Lounge/.test(name) ? 2.7 : /^Living/.test(name) ? 2.8 : 2.4
 const targetDepth = name => /^Bedroom/.test(name) ? 4.5 : /^Living|Lounge/.test(name) ? 5 : 4
 
 export function buildFloorPlan(input, placement = null) {
@@ -50,19 +50,11 @@ export function buildFloorPlan(input, placement = null) {
   const corridorWidth = 1.2, wallThickness = 0.15, roomWidth = placement?.leftWidth ?? (building.width - corridorWidth) / 2
   const rightWidth = building.width - corridorWidth - roomWidth
   if (roomWidth < 2.7 || rightWidth < 2.7) throw new Error('The plot is too narrow for the corridor layout. Use a wider plot.')
-  const lines = [], labels = [], rooms = [], floors = [], doors = []
-  let activeFloor = null
-  const line = (layer, x1, y1, x2, y2) => lines.push({ layer, floorId: activeFloor, x1: round(x1), y1: round(y1), x2: round(x2), y2: round(y2) })
-  const label = (x, y, text, height = 0.2, layer = 'LABELS') => labels.push({ x: round(x), y: round(y), text, height, layer, floorId: activeFloor })
-  const rect = (layer, x, y, w, h) => {
-    line(layer, x, y, x + w, y); line(layer, x + w, y, x + w, y + h)
-    line(layer, x + w, y + h, x, y + h); line(layer, x, y + h, x, y)
-  }
+  const rooms = [], floors = []
   const distributed = (total, floorIndex) => Math.floor(total / floorCount) + (floorIndex < total % floorCount ? 1 : 0)
   let bedroomNumber = 0, bathroomNumber = 0
   for (let floorIndex = 0; floorIndex < floorCount; floorIndex++) {
     const id = `floor-${floorIndex + 1}`, offsetX = floorIndex * (width + 4)
-    activeFloor = id
     const floor = { id, name: floorIndex === 0 ? 'Ground floor' : `Level ${floorIndex}`, offsetX, plot: { width: round(width), depth: round(depth) }, building: { ...building, x: building.x + offsetX } }
     floors.push(floor)
     const names = floorIndex === 0 ? ['Living', 'Kitchen', 'Dining'] : ['Lounge']
@@ -114,6 +106,39 @@ export function buildFloorPlan(input, placement = null) {
         room.area = round((room.width - wallThickness) * (room.height - wallThickness))
       }
     }
+  }
+  const bounds = { x: -0.7, y: -0.4, width: floorCount * (width + 4), height: depth + 3 }
+  return drawPlan({
+    version: 'concept-zoned-v2', units: 'm', plot: { width: round(width), depth: round(depth) }, building,
+    requirements: { bedrooms, bathrooms, floors: floorCount, parking, office, utility }, floors, rooms, bounds,
+    assumptions: [`${floorCount} floor(s); rectangular plot; south/front entrance. Room counts are totals across floors.`,
+      `Assumed front zone ${front} m; sides/rear 1.2 m. These are not local regulations.`,
+      '1.2 m corridor; 0.9 m room door openings; 0.15 m schematic walls. Room areas exclude schematic wall faces.',
+      'Stairs are aligned schematic reservations; rise/run, structure and vertical clearance are not validated.',
+      'Flexible space marks excess footprint requiring further design; the generator does not optimize adjacency or proportions.',
+      'Furniture, parking and window symbols are illustrative. No egress, accessibility, daylight, MEP or code-compliance approval.',
+      ...(Array.isArray(input.notes) ? input.notes.filter(note => typeof note === 'string').slice(0, 8).map(note => note.slice(0, 300)) : [])],
+    checks: ['Room zones fit the plot', 'Room zones do not overlap on each floor', 'Every room has a corridor opening', 'Template minimum room depths checked', ...(floorCount > 1 ? ['Stair reservations align across floors'] : [])]
+  })
+}
+
+// Rebuild all derived linework and schedules together after a room edit.
+export function drawPlan(model) {
+  const { rooms, floors, building, plot: { width, depth }, requirements: { parking } } = model
+  const front = building.y, corridorWidth = 1.2, wallThickness = 0.15
+  const roomWidth = rooms.find(room => room.side === 0).width
+  const lines = [], labels = [], doors = [], furniture = []
+  let activeFloor = null
+  const line = (layer, x1, y1, x2, y2) => lines.push({ layer, floorId: activeFloor, x1: round(x1), y1: round(y1), x2: round(x2), y2: round(y2) })
+  const label = (x, y, text, height = 0.2, layer = 'LABELS') => labels.push({ x: round(x), y: round(y), text, height, layer, floorId: activeFloor })
+  const rect = (layer, x, y, w, h) => {
+    line(layer, x, y, x + w, y); line(layer, x + w, y, x + w, y + h)
+    line(layer, x + w, y + h, x, y + h); line(layer, x, y + h, x, y)
+  }
+  for (const floor of floors) {
+    const { offsetX, id } = floor
+    activeFloor = id
+    const floorIndex = floors.indexOf(floor)
     rect('PLOT', offsetX, 0, width, depth)
     label(offsetX + 0.4, depth + 1.8, floor.name.toUpperCase(), 0.3)
     label(offsetX + 0.4, 0.65, 'CONCEPT ONLY - METRES - REVIEW REQUIRED', 0.18)
@@ -167,21 +192,25 @@ export function buildFloorPlan(input, placement = null) {
     const textX = (text, size) => side === 0 ? x + 0.25 : x + w - 0.25 - text.length * size * 0.65
     label(textX(name, 0.18), y + 0.45, name, 0.18)
     label(textX(sizeText, 0.13), y + 0.18, sizeText, 0.13)
+    const furnish = (x, y, width, depth) => {
+      furniture.push({ roomId: room.id, floorId: room.floorId, x, y, width, depth })
+      rect('FURNITURE', x, y, width, depth)
+    }
     if (/Bedroom/.test(name)) {
       const bedX = side === 0 ? x + 0.25 : x + w - 1.75
-      rect('FURNITURE', bedX, y + h - 2.05, 1.5, 1.8)
-      rect('FURNITURE', bedX + 0.1, y + h - 0.7, 1.3, 0.35)
+      furnish(bedX, y + h - 2.05, 1.5, 1.8)
+      furnish(bedX + 0.1, y + h - 0.7, 1.3, 0.35)
     } else if (/Living|Lounge/.test(name)) {
-      rect('FURNITURE', side === 0 ? x + 0.35 : x + w - 2.25, y + h - 1.15, 1.9, 0.75)
-      rect('FURNITURE', side === 0 ? x + 0.7 : x + w - 1.9, y + h - 2, 1.2, 0.55)
+      furnish(side === 0 ? x + 0.35 : x + w - 2.25, y + h - 1.15, 1.9, 0.75)
+      furnish(side === 0 ? x + 0.7 : x + w - 1.9, y + h - 2, 1.2, 0.55)
     } else if (/Kitchen/.test(name)) {
-      rect('FURNITURE', side === 0 ? x + 0.25 : x + w - 0.85, y + 1, 0.6, h - 1.3)
-      rect('FURNITURE', side === 0 ? x + 0.3 : x + w - 0.8, y + h - 0.9, 0.5, 0.4)
+      furnish(side === 0 ? x + 0.25 : x + w - 0.85, y + 1, 0.6, h - 1.3)
+      furnish(side === 0 ? x + 0.3 : x + w - 0.8, y + h - 0.9, 0.5, 0.4)
     } else if (/Bathroom|Utility/.test(name)) {
-      rect('FURNITURE', side === 0 ? x + 0.25 : x + w - 0.8, y + h - 0.85, 0.55, 0.6)
-      rect('FURNITURE', x + w / 2 - 0.4, y + h - 1, 0.8, 0.75)
+      furnish(side === 0 ? x + 0.25 : x + w - 0.8, y + h - 0.85, 0.55, 0.6)
+      furnish(x + w / 2 - 0.4, y + h - 1, 0.8, 0.75)
     } else if (/Dining|Office/.test(name)) {
-      rect('FURNITURE', side === 0 ? x + 0.45 : x + w - 1.95, y + h - 1.6, 1.5, 0.8)
+      furnish(side === 0 ? x + 0.45 : x + w - 1.95, y + h - 1.6, 1.5, 0.8)
     } else if (name === 'Stairs') {
       // An aligned U-shaped stair reservation, not a checked riser/tread design.
       const stairX = side === 0 ? x + 0.25 : x + w - 2.45
@@ -197,19 +226,7 @@ export function buildFloorPlan(input, placement = null) {
     const endpoints = [`${item.x1},${item.y1}`, `${item.x2},${item.y2}`].sort()
     return [`${item.floorId}:${item.layer}:${endpoints.join(':')}`, item]
   })).values()]
-  const bounds = { x: -0.7, y: -0.4, width: floorCount * (width + 4), height: depth + 3 }
-  return {
-    version: 'concept-zoned-v2', units: 'm', plot: { width: round(width), depth: round(depth) }, building,
-    requirements: { bedrooms, bathrooms, floors: floorCount, parking, office, utility }, floors, rooms, doors, lines: uniqueLines, labels, bounds,
-    assumptions: [`${floorCount} floor(s); rectangular plot; south/front entrance. Room counts are totals across floors.`,
-      `Assumed front zone ${front} m; sides/rear 1.2 m. These are not local regulations.`,
-      '1.2 m corridor; 0.9 m room door openings; 0.15 m schematic walls. Room areas exclude schematic wall faces.',
-      'Stairs are aligned schematic reservations; rise/run, structure and vertical clearance are not validated.',
-      'Flexible space marks excess footprint requiring further design; the generator does not optimize adjacency or proportions.',
-      'Furniture, parking and window symbols are illustrative. No egress, accessibility, daylight, MEP or code-compliance approval.',
-      ...(Array.isArray(input.notes) ? input.notes.filter(note => typeof note === 'string').slice(0, 8).map(note => note.slice(0, 300)) : [])],
-    checks: ['Room zones fit the plot', 'Room zones do not overlap on each floor', 'Every room has a corridor opening', 'Template minimum room depths checked', ...(floorCount > 1 ? ['Stair reservations align across floors'] : [])]
-  }
+  return { ...model, lines: uniqueLines, labels, doors, furniture }
 }
 
 // AI may choose the corridor split, room sides, order and depths. Geometry stays
@@ -258,7 +275,8 @@ export function selectPlanFloor(plan, floorId) {
   const floor = plan.floors.find(item => item.id === floorId)
   if (!floor) throw new Error('Unknown floor.')
   const dx = floor.offsetX
-  return { ...plan, floors: [{ ...floor, offsetX: 0 }],
+  return { ...plan, floors: [{ ...floor, offsetX: 0, building: plan.building }],
+    furniture: plan.furniture?.filter(item => item.floorId === floorId).map(item => ({ ...item, x: item.x - dx })),
     rooms: plan.rooms.filter(item => item.floorId === floorId).map(item => ({ ...item, x: round(item.x - dx) })),
     doors: plan.doors.filter(item => item.floorId === floorId),
     lines: plan.lines.filter(item => item.floorId === floorId).map(item => ({ ...item, x1: round(item.x1 - dx), x2: round(item.x2 - dx) })),
