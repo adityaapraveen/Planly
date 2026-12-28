@@ -19,7 +19,7 @@ import { Modal } from '../components/ui/Modal'
 import { PageLoader } from '../components/ui/Spinner'
 import './DrawingReport.css'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
+const API_URL = import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:3000')
 const POLL_MS = 3000
 const REVIEW_MODE_OPTIONS = [
   { value: 'SUBMISSION_READINESS', label: 'Submission Readiness' },
