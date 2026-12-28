@@ -126,6 +126,14 @@
   max-width: 470px;
   margin-bottom: 30px;
 }
+.studio-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+  font-weight: 550;
+  color: #1059af;
+}
 .landing-hero small {
   display: block;
   margin-top: 12px;
@@ -269,6 +277,12 @@
   }
   .landing-hero {
     text-align: center;
+  }
+  .landing-hero .studio-links {
+    justify-content: center;
+  }
+  .landing-hero .studio-links a {
+    margin-inline: 0;
   }
   .landing-hero h1 {
     font-size: clamp(46px, 10vw, 72px);

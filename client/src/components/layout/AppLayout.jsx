@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Outlet, Navigate } from 'react-router-dom'
+import { Outlet, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { Navbar } from './Navbar'
 import { Sidebar } from './Sidebar'
@@ -8,10 +8,14 @@ import './AppLayout.css'
 
 export function AppLayout() {
   const { isAuthenticated, loading } = useAuth()
+  const { pathname, state } = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   if (loading) return <PageLoader text="Loading your workspace…" />
-  if (!isAuthenticated) return <Navigate to="/login" replace />
+  if (!isAuthenticated) {
+    const studio = pathname === '/plan-studio'
+    return <Navigate to="/login" state={studio ? { studio, fromDemo: !!state?.fromDemo } : null} replace />
+  }
 
   return (
     <div className="app-layout">

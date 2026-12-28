@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
@@ -9,7 +9,7 @@ import './Auth.css'
 
 export function Register() {
   const { register, isAuthenticated, loading: authLoading } = useAuth()
-  const navigate = useNavigate()
+  const { state } = useLocation()
 
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -18,7 +18,7 @@ export function Register() {
   const [submitting, setSubmitting] = useState(false)
 
   if (!authLoading && isAuthenticated) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to={state?.studio ? '/plan-studio' : '/dashboard'} state={state} replace />
   }
 
   const handleSubmit = async (e) => {
@@ -27,7 +27,6 @@ export function Register() {
     setSubmitting(true)
     try {
       await register({ name, email, password })
-      navigate('/dashboard')
     } catch (err) {
       setError(err.message || 'Registration failed')
     } finally {
@@ -106,7 +105,7 @@ export function Register() {
           </form>
           </div>
           <p className="auth-footer">
-            Already have an account? <Link to="/login">Sign in</Link>
+            Already have an account? <Link to="/login" state={state}>Sign in</Link>
           </p>
         </main>
       </div>

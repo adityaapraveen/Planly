@@ -183,10 +183,17 @@ export function Landing() {
               Describe your plot and rooms. Explore the result in 3D, refine it one wall at a time and take an
               editable DXF into CAD.
             </p>
-            <Link className="landing-button" to="/plan-studio-demo">
-              Open Plan Studio <ArrowRight size={18} />
-            </Link>
-            <small>Runs in your browser · No account required</small>
+            <div className="studio-links">
+              {!hosted && (
+                <Link className="landing-button" to="/plan-studio" state={{ studio: true }}>
+                  Open AI Plan Studio <ArrowRight size={18} />
+                </Link>
+              )}
+              <Link className={hosted ? 'landing-button' : undefined} to="/plan-studio-demo">
+                Try the demo <ArrowRight size={18} />
+              </Link>
+            </div>
+            <small>{!hosted && 'Sign in for AI and saved plans. '}The demo works without an account.</small>
           </div>
           <SampleHouse />
         </div>

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Download,
   WandSparkles,
@@ -67,26 +67,33 @@ function restoreDraft(key) {
 
 export function PlanStudio({ demo = false }) {
   const { isAuthenticated, user } = useAuth()
+  const { state } = useLocation()
+  const navigate = useNavigate()
   const draftKey = `planly:plan-studio:v1:${demo ? 'demo' : user?.id || 'guest'}`
   const [saved] = useState(() => restoreDraft(draftKey))
+  const [demoBrief, setDemoBrief] = useState(() => {
+    if (demo || !state?.fromDemo) return ''
+    const brief = restoreDraft('planly:plan-studio:v1:demo')?.prompt
+    return typeof brief === 'string' ? brief.slice(0, 2000) : ''
+  })
+  useEffect(() => {
+    // Consume the sign-in handoff once so refresh keeps subsequent mode changes.
+    if (!demo && state?.studio) navigate('/plan-studio', { replace: true, state: null })
+  }, [demo, navigate, state])
   const [pending, setPending] = useState(null)
   const [workspace, setWorkspace] = useState(0)
   const [past, setPast] = useState([])
   const [future, setFuture] = useState([])
   const [solid, setSolid] = useState(saved?.solid ?? false)
   const serverMode = demo && import.meta.env.VITE_VERCEL_HOSTED === 'true'
-  const [prompt, setPrompt] = useState(saved?.prompt ?? starter)
-  const [mode, setMode] = useState(
-    serverMode && saved?.mode === 'server'
-      ? 'server'
-      : hostedPreview
-        ? 'local'
-        : saved?.mode === 'local' || saved?.mode === 'ai'
-          ? saved.mode
-          : demo
-            ? 'local'
-            : 'ai',
-  )
+  const [prompt, setPrompt] = useState(saved?.prompt ?? (demoBrief || starter))
+  const [mode, setMode] = useState(() => {
+    if (serverMode && saved?.mode === 'server') return 'server'
+    if (hostedPreview) return 'local'
+    if (!demo && state?.studio) return 'ai'
+    if (saved?.mode === 'local' || saved?.mode === 'ai') return saved.mode
+    return demo ? 'local' : 'ai'
+  })
   const [result, setResult] = useState(
     () =>
       saved?.result ??
@@ -129,6 +136,14 @@ export function PlanStudio({ demo = false }) {
   const [nextCursor, setNextCursor] = useState(null)
   const [accountError, setAccountError] = useState('')
   const [accountBusy, setAccountBusy] = useState(false)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const activeJob = accountPlans.find((item) => ['PENDING', 'PROCESSING'].includes(item.status))
   useEffect(() => {
     if (demo || !isAuthenticated) return
     let stopped = false
@@ -284,6 +299,10 @@ export function PlanStudio({ demo = false }) {
   }
   const generate = async (event) => {
     event.preventDefault()
+    if (demo && mode === 'ai') {
+      navigate('/plan-studio', { state: { studio: true, fromDemo: true } })
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -293,10 +312,14 @@ export function PlanStudio({ demo = false }) {
       if (mode === 'ai') {
         const response = await apiFetch('/api/plans/generate', { method: 'POST', body: { prompt } })
         accountRecord = response.data.job
-        setAccountPlans((previous) => [accountRecord, ...previous])
+        const updateJob = (record) =>
+          setAccountPlans((previous) => [record, ...previous.filter((item) => item.id !== record.id)])
+        updateJob(accountRecord)
         while (['PENDING', 'PROCESSING'].includes(accountRecord.status)) {
           await new Promise((resolve) => setTimeout(resolve, 2000))
+          if (!mounted.current) return
           accountRecord = (await apiFetch(`/api/plans/${accountRecord.id}`)).data.record
+          updateJob(accountRecord)
         }
         if (accountRecord.status !== 'COMPLETED')
           throw new Error(accountRecord.error || 'AI generation failed.')
@@ -485,6 +508,18 @@ export function PlanStudio({ demo = false }) {
               disabled={blocked}
             />
             <p className="hint">Include plot size in ft or m, bedroom and bathroom counts, and 1–3 floors.</p>
+            {saved?.prompt && demoBrief && demoBrief !== prompt && (
+              <button
+                type="button"
+                disabled={blocked}
+                onClick={() => {
+                  setPrompt(demoBrief)
+                  setDemoBrief('')
+                }}
+              >
+                Use brief from demo
+              </button>
+            )}
             {(!hostedPreview || serverMode) && (
               <select
                 id="plan-mode"
@@ -506,18 +541,31 @@ export function PlanStudio({ demo = false }) {
             )}
             {mode === 'ai' && (
               <p className="hint">
-                Your provider receives the brief and can try up to three layouts.{' '}
-                {!isAuthenticated && <Link to="/login">Sign in for AI.</Link>}
+                {demo
+                  ? 'Continue in your workspace to review the brief before generating.'
+                  : 'The AI provider receives your brief. Planly checks up to three layout attempts.'}
               </p>
             )}
             <button
               type="submit"
               className="primary wide"
-              disabled={blocked || (mode === 'ai' && !isAuthenticated)}
+              disabled={blocked || (mode === 'ai' && !demo && !!activeJob)}
             >
               <WandSparkles />
-              {busy ? 'Working…' : 'Generate plan'}
+              {demo && mode === 'ai'
+                ? isAuthenticated
+                  ? 'Continue in AI Studio'
+                  : 'Sign in for AI'
+                : busy
+                  ? 'Working…'
+                  : 'Generate plan'}
             </button>
+            {activeJob && (
+              <p className="hint" role="status">
+                {activeJob.status === 'PENDING' ? 'AI plan queued.' : 'Generating and checking your layout.'}{' '}
+                You can leave and reopen it under Generated plans.
+              </p>
+            )}
             {plan && submitted !== prompt && (
               <p className="hint">The brief changed. Generate to replace the current plan.</p>
             )}
