@@ -185,7 +185,13 @@ export default function ModelView({ plan, selected, onSelect }) {
     controls.minZoom = 0.55
     controls.maxZoom = 5
     controls.maxPolarAngle = Math.PI * 0.49
-    controls.target.set(0, ((plan.floors.length - 1) * model.step) / 2 + 0.6, -(plan.building.y - 1.2) / 2)
+    const parkingDepth =
+      plan.requirements.parking && plan.floors.some((f) => f.id === 'floor-1') ? plan.building.y - 0.4 : 0
+    controls.target.set(
+      0,
+      ((plan.floors.length - 1) * model.step) / 2 + 0.6,
+      (parkingDepth - plan.building.y + 1.2) / 2,
+    )
     camera.position.copy(controls.target).add(new THREE.Vector3(30, 42, 44))
     controls.update()
     controls.saveState()
@@ -197,7 +203,7 @@ export default function ModelView({ plan, selected, onSelect }) {
       const w = host.clientWidth,
         h = host.clientHeight
       if (!w || !h) return
-      const span = Math.hypot(plan.building.width, plan.building.height) * 1.12
+      const span = Math.hypot(plan.building.width, plan.building.height + parkingDepth) * 1.12
       const height = Math.max((span * h) / w, span * 0.78 + (plan.floors.length - 1) * model.step)
       Object.assign(camera, {
         left: (-height * w) / h / 2,

@@ -10,11 +10,25 @@ Use this prompt:
 
 > A 2 floor house with 4 bedrooms, 3 bathrooms, a study and parking on an 18 x 24 m plot.
 
-Click **Generate concept**, choose **Ground floor** or **Level 1**, inspect a room, then download **DXF**. The selected floor controls DXF, SVG and CSV exports; JSON retains the entire model. Editing the prompt keeps the previous plan downloadable, with a notice that it represents the last generated prompt. A failed generation retains that plan.
+Click **Generate plan**, choose **Ground floor** or **Level 1**, inspect a room, then download **DXF**. The selected floor controls DXF, SVG and CSV exports. JSON retains the entire model. Editing the prompt keeps the previous plan downloadable, with a notice that it represents the last generated prompt. A failed generation retains that plan.
 
 Supported inputs: explicit plot dimensions in feet or metres; total 1–6 bedrooms and 1–4 bathrooms; 1–3 floors; study/office, utility/laundry and parking. Width must be 8–40 m and depth 10–60 m. Unsupported shapes and infeasible fits fail with an error. Other preferences, including entrance orientation and individual room sizes, are not implemented.
 
-Added geometry includes 150 mm schematic walls, window openings, 900 mm room-door openings and swing linework, aligned stair reservations, furniture symbols, a parking bay, floor labels and a door schedule. Template depths vary by room type; column widths are shared. Flexible-space zones disclose surplus footprint. Room areas exclude schematic wall faces; room inspector dimensions describe the gross zone.
+The drawing includes 150 mm schematic walls, window openings, 900 mm room-door openings and swing linework, aligned stair reservations, furniture symbols, an optional parking bay, floor labels and a door schedule. Column widths are shared. Flexible spaces indicate surplus footprint. The inspector shows clear dimensions and gross depth. Room areas exclude schematic wall faces.
+
+## Show a revision in two minutes
+
+1. Start with the sample home. **New** clears the active draft while keeping history. **Explore a sample** reopens the two-bedroom example.
+2. Drag the **3D** model to orbit. Toggle **Cutaway** to see the 2.8 m wall assumption. Select **2D** and zoom to 300% for drawing annotations. The 3D view is a schematic built from the plan and its furniture footprints. DXF exports editable 2D linework.
+3. Choose **Grow Living by 30 cm**. Compare the living and dining areas, then **Apply revision**. Lock Dining and try the same change again. Undo and redo work within the current editing session. Reopen saved revisions from **Generated plans** after navigating away.
+4. In **Review**, inspect the highlighted rooms. **Preview rebalance** searches for better clear areas and proportions by adjusting unlocked partitions. It can leave issues unresolved. Cancel or apply after comparing the changes.
+5. In **Compare**, try the sample conflict or import a full-plan door CSV, Planly JSON or ASCII DXF up to 2 MB. Files are read locally. CSV checks door tags, rooms, floors and widths. JSON also checks room positions and dimensions. DXF comparison looks for door tags in text entities. It cannot verify geometry in arbitrary CAD drawings. Compare files covering the same floors.
+
+### How an edit reaches the drawing
+
+Local commands run in `shared/plan-edit.mjs`. The editor adjusts a copy, checks fixed rooms, stair alignment, coverage and minimum depths, then rebuilds drawing entities and quality notes. Only an applied edit becomes a revision. The latest 30 undo steps are held in memory. Browser history depends on available local storage, so export important work.
+
+For a saved account plan at `/plan-studio`, **AI interpretation** sends the edit and room context to the configured provider through `POST /api/plans/:id/interpret`. The provider proposes supported commands. When the user applies them, `POST /api/plans/:id/revisions` loads the authenticated owner's original record, runs the edits on the server and saves a separate child record. This prevents a modified client from submitting arbitrary geometry. A frontend-only deployment supports local commands without AI or account sync.
 
 ## Open the actual files in LibreCAD
 

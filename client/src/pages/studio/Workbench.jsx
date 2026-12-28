@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { Component, lazy, Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUp,
   Box,
@@ -16,12 +16,48 @@ import { editPlan, balancePlan } from '../../../../shared/plan-edit.mjs'
 import Inspector from './Inspector'
 
 const ModelView = lazy(() => import('./ModelView'))
+
+// A renderer or chunk-load failure must leave the drawing, history and export usable.
+class ModelBoundary extends Component {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="loading-model" role="alert">
+        <p>The 3D viewer could not load. Your drawing is still available.</p>
+        <button className="soft" onClick={this.props.onFallback}>
+          Open 2D drawing
+        </button>
+      </div>
+    ) : (
+      this.props.children
+    )
+  }
+}
+
 function Drawing({ plan, selected, setSelected, changed }) {
   const top = plan.bounds.y + plan.bounds.height
   const [zoom, setZoom] = useState(1)
+  const viewport = useRef(null)
+  const center = useRef([0.5, 0.5])
+  function changeZoom(next) {
+    const el = viewport.current
+    center.current = [
+      (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth,
+      (el.scrollTop + el.clientHeight / 2) / el.scrollHeight,
+    ]
+    setZoom(next)
+  }
+  useLayoutEffect(() => {
+    const el = viewport.current
+    el.scrollLeft = center.current[0] * el.scrollWidth - el.clientWidth / 2
+    el.scrollTop = center.current[1] * el.scrollHeight - el.clientHeight / 2
+  }, [zoom])
   return (
     <>
-      <div className="drawing-scroll">
+      <div className="drawing-scroll" ref={viewport}>
         <svg
           className="plan-preview"
           style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }}
@@ -77,13 +113,13 @@ function Drawing({ plan, selected, setSelected, changed }) {
         </svg>
       </div>
       <div className="model-tools glass">
-        <button aria-label="Zoom out" disabled={zoom === 1} onClick={() => setZoom(zoom - 1)}>
+        <button aria-label="Zoom out" disabled={zoom === 1} onClick={() => changeZoom(zoom - 1)}>
           <Minus />
         </button>
         <button aria-label="Fit drawing" onClick={() => setZoom(1)}>
           {zoom * 100}%
         </button>
-        <button aria-label="Zoom in" disabled={zoom === 8} onClick={() => setZoom(zoom + 1)}>
+        <button aria-label="Zoom in" disabled={zoom === 8} onClick={() => changeZoom(zoom + 1)}>
           <Plus />
         </button>
       </div>
@@ -212,11 +248,19 @@ export default function Workbench({
                     : result.model || 'Concept home'}
             </span>
             {model ? (
-              <Suspense fallback={<p className="loading-model">Preparing model…</p>}>
-                <ModelView plan={plan} selected={selected} onSelect={setSelected} />
-              </Suspense>
+              <ModelBoundary onFallback={() => setModel(false)}>
+                <Suspense fallback={<p className="loading-model">Preparing model…</p>}>
+                  <ModelView plan={plan} selected={selected} onSelect={setSelected} />
+                </Suspense>
+              </ModelBoundary>
             ) : (
-              <Drawing plan={plan} selected={selected} setSelected={setSelected} changed={pending?.changes} />
+              <Drawing
+                key={floorId}
+                plan={plan}
+                selected={selected}
+                setSelected={setSelected}
+                changed={pending?.changes}
+              />
             )}
           </div>
           <div className="board-foot">
