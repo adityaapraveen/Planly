@@ -90,7 +90,8 @@ Important:
 
     return {
         pageNumber: page.pageNumber,
-        ...parsePageAnalysis(aiResponse, page.pageNumber)
+        model: aiResponse.model,
+        ...parsePageAnalysis(aiResponse.content, page.pageNumber)
     }
 }
 
@@ -403,6 +404,7 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
                 where: { id: run.id },
                 data: {
                     status: 'COMPLETED',
+                    model: [...new Set(pageResults.map((page) => page.model))].join(', '),
                     score,
                     summary,
                     issuesSnapshot: allIssues,

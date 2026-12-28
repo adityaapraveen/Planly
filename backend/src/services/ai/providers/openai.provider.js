@@ -113,6 +113,9 @@ export const openaiProvider = {
             ]
         })
 
-        return getResponseContent(response)
+        return {
+            content: getResponseContent(response),
+            model: response.model || config.OPENAI_MODEL
+        }
     }
 }

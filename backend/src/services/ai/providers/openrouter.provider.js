@@ -3,6 +3,7 @@ import path from 'path'
 import OpenAI from 'openai'
 
 import { config } from '../../../config/config.js'
+import { visionRouting } from '../../../config/model-policy.js'
 
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1'
 
@@ -137,7 +138,7 @@ export const openrouterProvider = {
         )
 
         const response = await getClient().chat.completions.create({
-            model: config.OPENROUTER_MODEL,
+            ...visionRouting(config.OPENROUTER_MODEL, process.env.VERCEL === '1'),
             temperature,
             response_format: {
                 type: 'json_object'
@@ -160,6 +161,9 @@ export const openrouterProvider = {
             ]
         })
 
-        return getResponseContent(response)
+        return {
+            content: getResponseContent(response),
+            model: response.model || config.OPENROUTER_MODEL
+        }
     }
 }

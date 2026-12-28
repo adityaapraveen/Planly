@@ -3,6 +3,15 @@ import assert from 'node:assert/strict'
 
 import { analysisFailureData } from '../src/services/analysis-error.js'
 
+test('temporary vision failures explain recovery without leaking provider diagnostics', () => {
+    for (const status of [429, 502, 503, 504]) {
+        const failure = analysisFailureData({ status, message: 'internal provider detail' }, 250)
+        assert.equal(failure.errorCode, String(status))
+        assert.match(failure.errorMessage, /retry/i)
+        assert.doesNotMatch(failure.errorMessage, /internal/)
+    }
+})
+
 test('analysisFailureData converts numeric provider codes to persisted strings', () => {
     const result = analysisFailureData({
         code: 404,

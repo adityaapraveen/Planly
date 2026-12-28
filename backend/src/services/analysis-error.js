@@ -4,10 +4,19 @@ const normalizeCode = (value) => {
     return 'ANALYSIS_FAILED'
 }
 
+const failureMessage = (error) => {
+    const status = Number(error?.status ?? error?.code)
+    if (status === 429) return 'The AI review limit was reached. Wait a few minutes and retry this drawing.'
+    if ([502, 503, 504].includes(status)) {
+        return 'AI drawing review is temporarily unavailable. Your PDF is saved. Retry the review later.'
+    }
+    return String(error?.message || 'Analysis failed').slice(0, 2000)
+}
+
 export const analysisFailureData = (error, durationMs) => ({
     status: 'FAILED',
     errorCode: normalizeCode(error?.code ?? error?.status).slice(0, 120),
-    errorMessage: String(error?.message || 'Analysis failed').slice(0, 2000),
+    errorMessage: failureMessage(error),
     durationMs,
     completedAt: new Date()
 })
