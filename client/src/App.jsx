@@ -16,6 +16,23 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        {import.meta.env.VITE_BACKEND_AVAILABLE === 'false' && (
+          <div
+            role="status"
+            style={{
+              padding: '9px 16px',
+              background: '#e8f2ff',
+              color: '#2c4768',
+              fontSize: 13,
+              textAlign: 'center',
+            }}
+          >
+            <a href="/plan-studio-demo">
+              <strong>Plan Studio</strong>
+            </a>{' '}
+            saves to this browser. Sign-in, AI and cloud history are awaiting database setup.
+          </div>
+        )}
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<Landing />} />

@@ -10,10 +10,11 @@ import { AuthContext } from './auth-context'
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(import.meta.env.VITE_BACKEND_AVAILABLE !== 'false')
 
   // On mount, try to restore session via refresh token cookie
   useEffect(() => {
+    if (import.meta.env.VITE_BACKEND_AVAILABLE === 'false') return
     let cancelled = false
     async function restoreSession() {
       try {

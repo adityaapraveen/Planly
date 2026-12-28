@@ -74,15 +74,18 @@ export function PlanStudio({ demo = false }) {
   const [past, setPast] = useState([])
   const [future, setFuture] = useState([])
   const [solid, setSolid] = useState(saved?.solid ?? false)
+  const serverMode = demo && import.meta.env.VITE_VERCEL_HOSTED === 'true'
   const [prompt, setPrompt] = useState(saved?.prompt ?? starter)
   const [mode, setMode] = useState(
-    hostedPreview
-      ? 'local'
-      : saved?.mode === 'local' || saved?.mode === 'ai'
-        ? saved.mode
-        : demo
-          ? 'local'
-          : 'ai',
+    serverMode && saved?.mode === 'server'
+      ? 'server'
+      : hostedPreview
+        ? 'local'
+        : saved?.mode === 'local' || saved?.mode === 'ai'
+          ? saved.mode
+          : demo
+            ? 'local'
+            : 'ai',
   )
   const [result, setResult] = useState(
     () =>
@@ -267,7 +270,13 @@ export function PlanStudio({ demo = false }) {
     setResult(entry.result)
     setPrompt(entry.prompt)
     setSubmitted(entry.prompt)
-    setMode(!hostedPreview && entry.mode === 'ai' ? 'ai' : 'local')
+    setMode(
+      serverMode && entry.mode === 'server'
+        ? 'server'
+        : !hostedPreview && entry.mode === 'ai'
+          ? 'ai'
+          : 'local',
+    )
     setSelected(null)
     setFloorId('all')
     setActivePlanId(entry.id)
@@ -292,6 +301,8 @@ export function PlanStudio({ demo = false }) {
         if (accountRecord.status !== 'COMPLETED')
           throw new Error(accountRecord.error || 'AI generation failed.')
         data = accountRecord.result
+      } else if (mode === 'server' && serverMode) {
+        data = (await apiFetch('/api/studio/preview', { method: 'POST', body: { prompt } })).data
       } else {
         const localPlan = buildFloorPlan(parsePlanPrompt(prompt))
         data = { plan: localPlan, quality: planQualityReport(localPlan), mode: 'Local constrained template' }
@@ -459,7 +470,9 @@ export function PlanStudio({ demo = false }) {
           <form onSubmit={generate}>
             <div className="section-head">
               <h2>Design brief</h2>
-              <span className="local-dot">{mode === 'ai' ? 'AI layout' : 'Local'}</span>
+              <span className="local-dot">
+                {mode === 'ai' ? 'AI layout' : mode === 'server' ? 'Server' : 'Local'}
+              </span>
             </div>
             <textarea
               aria-label="Describe your home"
@@ -472,7 +485,7 @@ export function PlanStudio({ demo = false }) {
               disabled={blocked}
             />
             <p className="hint">Include plot size in ft or m, bedroom and bathroom counts, and 1–3 floors.</p>
-            {!hostedPreview && (
+            {(!hostedPreview || serverMode) && (
               <select
                 id="plan-mode"
                 aria-label="Generation mode"
@@ -481,8 +494,15 @@ export function PlanStudio({ demo = false }) {
                 disabled={blocked}
               >
                 <option value="local">Local layout</option>
-                <option value="ai">AI layout · validated</option>
+                {serverMode && <option value="server">Server layout · Vercel</option>}
+                {!hostedPreview && <option value="ai">AI layout · validated</option>}
               </select>
+            )}
+            {mode === 'server' && (
+              <p className="hint">
+                Send this brief to Planly’s server for the same rule-based layout. History stays on this
+                device.
+              </p>
             )}
             {mode === 'ai' && (
               <p className="hint">
@@ -591,7 +611,12 @@ export function PlanStudio({ demo = false }) {
                   >
                     <div className="plan-history-meta">
                       <strong>
-                        {entry.result.edit || (entry.mode === 'ai' ? 'AI plan' : 'Local plan')}
+                        {entry.result.edit ||
+                          (entry.mode === 'ai'
+                            ? 'AI plan'
+                            : entry.mode === 'server'
+                              ? 'Server plan'
+                              : 'Local plan')}
                         {activePlanId === entry.id ? ' · Open' : ''}
                       </strong>
                       <span>
