@@ -7,7 +7,7 @@
   "functions": {
     "api/index.mjs": {
       "maxDuration": 300,
-      "includeFiles": "backend/node_modules/{.prisma/client/**,pdfjs-dist/legacy/build/pdf.worker.mjs,@napi-rs/canvas-linux-x64-gnu/*.node,bcrypt/prebuilds/linux-x64/*.node}"
+      "includeFiles": "backend/node_modules/{.prisma/client/**,pdfjs-dist/legacy/build/pdf.worker.mjs,@napi-rs/canvas-linux-x64-gnu/*.node,bcrypt/prebuilds/linux-x64/*.node,@tesseract.js-data/eng/4.0.0_best_int/*,tesseract.js-core/tesseract-core-lstm.wasm.js}"
     }
   },
   "rewrites": [

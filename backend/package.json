@@ -20,6 +20,7 @@
     "@napi-rs/canvas": "^0.1.80",
     "@prisma/adapter-pg": "^7.9.1",
     "@prisma/client": "^7.9.1",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@vercel/functions": "^4.0.8",
     "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",
@@ -36,6 +37,7 @@
     "pdf2pic": "^3.2.0",
     "pdfjs-dist": "^5.4.296",
     "pg": "^8.20.0",
+    "tesseract.js-core": "7.0.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -43,7 +45,9 @@
     "prisma": "^7.9.1"
   },
   "overrides": {
-    "prisma": { "mysql2": "^3.24.7" },
+    "prisma": {
+      "mysql2": "^3.24.7"
+    },
     "effect": "^3.22.1"
   }
 }

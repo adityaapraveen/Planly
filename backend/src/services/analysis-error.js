@@ -10,6 +10,9 @@ const failureMessage = (error) => {
     if ([502, 503, 504].includes(status)) {
         return 'AI drawing review is temporarily unavailable. Your PDF is saved. Retry the review later.'
     }
+    if (process.env.VERCEL === '1' && !error?.isOperational) {
+        return 'The review could not finish. Your PDF is saved. Retry later or try a smaller drawing.'
+    }
     return String(error?.message || 'Analysis failed').slice(0, 2000)
 }
 

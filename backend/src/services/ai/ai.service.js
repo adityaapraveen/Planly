@@ -131,6 +131,9 @@ export const generateAIResponse = async ({
     })
 }
 
+// Hosted reviews use OpenRouter and retain the actual responding model.
+export const generateHostedTextReview = (input) => openrouterProvider.completeText({ ...input, textReview: true })
+
 export const generateVisionResponse = async ({
     systemPrompt,
     userPrompt,

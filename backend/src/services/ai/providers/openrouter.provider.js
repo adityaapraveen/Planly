@@ -96,13 +96,17 @@ export const openrouterProvider = {
         }
     },
 
-    generateText: async ({
+    generateText: async (input) => (await openrouterProvider.completeText(input)).content,
+
+    completeText: async ({
+        textReview = false,
         systemPrompt,
         userPrompt,
         temperature = 0.2
     }) => {
         const response = await getClient().chat.completions.create({
             model: config.OPENROUTER_MODEL,
+            ...(textReview && { reasoning: { enabled: false } }),
             temperature,
             response_format: {
                 type: 'json_object'
@@ -119,7 +123,7 @@ export const openrouterProvider = {
             ]
         })
 
-        return getResponseContent(response)
+        return { content: getResponseContent(response), model: response.model || config.OPENROUTER_MODEL }
     },
 
     generateVision: async ({
@@ -159,7 +163,7 @@ export const openrouterProvider = {
                     ]
                 }
             ]
-        })
+        }, process.env.VERCEL === '1' ? { timeout: 25000 } : {})
 
         return {
             content: getResponseContent(response),

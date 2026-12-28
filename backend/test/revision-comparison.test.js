@@ -111,3 +111,17 @@ test('buildRevisionComparison exposes method limits and processing state', () =>
     assert.equal(comparison.findings.status, 'PROCESSING')
     assert.match(comparison.method.limitation, /does not yet claim pixel-level/)
 })
+
+test('limited review cannot mark old visual findings resolved', () => {
+    const previous = {
+        status: 'COMPLETED', pages: [page('old', 1, 'A-101')],
+        analyses: [{ status: 'COMPLETED', issues: [issue('door', 'Missing door', 1)] }]
+    }
+    const current = {
+        status: 'COMPLETED', pages: [page('new', 1, 'A-101')],
+        analyses: [{ status: 'COMPLETED', issues: [], rawOutput: { analysisMode: 'mixed' } }]
+    }
+    const comparison = buildRevisionComparison({ previous, current })
+    assert.equal(comparison.findings.status, 'INSUFFICIENT_EVIDENCE')
+    assert.equal(comparison.findings.summary.resolved, 0)
+})

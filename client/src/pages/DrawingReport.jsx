@@ -446,6 +446,7 @@ export function DrawingReport() {
       ) : status === 'FAILED' ? (
         <div className="report-state failed">
           <p>Analysis failed for this drawing in {REVIEW_MODE_OPTIONS.find((item) => item.value === reviewMode)?.label}.</p>
+          {drawing.analysis?.errorMessage && <p>{drawing.analysis.errorMessage}</p>}
           <Button onClick={handleRetry} disabled={retrying}>
             <RefreshCcw size={14} /> {retrying ? 'Retrying…' : 'Retry Analysis'}
           </Button>

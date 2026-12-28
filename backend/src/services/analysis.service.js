@@ -6,9 +6,13 @@ import { ensureNativePdfArtifacts } from './native-pdf-extraction.service.js'
 import { ensureHighResolutionRegions } from './high-resolution-region.service.js'
 import { ensureRasterOcr } from './raster-ocr.service.js'
 import {
+    generateHostedTextReview,
     generateVisionResponse,
     getAIProviderMetadata
 } from './ai/ai.service.js'
+import { readAsset } from './local-storage.service.js'
+import { readScanText } from './hosted-ocr.js'
+import { isVisionOutage, reviewPdfText } from './pdf-text-review.js'
 import { pageVisionReviewSystemPrompt } from '../prompts/pageVisionReview.prompt.js'
 import { REVIEW_MODES } from '../prompts/reviewModes.prompt.js'
 import {
@@ -319,16 +323,32 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
         const pageResults = []
 
         for (const page of pages) {
-            pageResults.push(await analyzeSinglePage({
-                drawing: run.drawing,
-                page,
-                systemPrompt
-            }))
+            try {
+                pageResults.push(await analyzeSinglePage({ drawing: run.drawing, page, systemPrompt }))
+            } catch (error) {
+                if (process.env.VERCEL !== '1' || !isVisionOutage(error)) throw error
+                console.warn('Switching to limited PDF review', {
+                    analysisId: run.id, page: page.pageNumber, status: error.status || 'connection'
+                })
+                pageResults.push(await reviewPdfText({
+                    page,
+                    reviewMode: run.reviewMode,
+                    generate: generateHostedTextReview,
+                    readScan: async () => readScanText(await readAsset(page.imagePath))
+                }))
+            }
         }
 
         const allIssues = pageResults.flatMap((page) => page.issues)
-        const score = calculateOverallScore(allIssues)
-        const summary = allIssues.length === 0
+        const textPages = pageResults.filter(page => page.textOnly)
+        const score = textPages.length ? null : calculateOverallScore(allIssues)
+        const summary = textPages.length ? [
+            `AI text review only on page(s) ${textPages.map(p => p.pageNumber).join(', ')} because vision was unavailable.`,
+            'Geometry and visual details on those pages were not checked.',
+            textPages.some(p => p.scanned) && 'Verify OCR readings against the scan.',
+            textPages.some(p => p.truncated) && 'Some text exceeded the review limit.',
+            `${allIssues.length} finding(s) across this document. Run again later for a full visual review.`
+        ].filter(Boolean).join(' ') : allIssues.length === 0
             ? 'No visible issues were identified in the reviewed pages. Human verification is still recommended.'
             : `The review found ${allIssues.length} issue(s) across ${pageResults.length} page(s). Review each finding before using this result for a submission or construction decision.`
         const durationMs = Date.now() - startedAt
@@ -355,7 +375,7 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
                             pageId: page.id
                         }
                     })
-                } else if (shouldRefreshExtractedSheet(
+                } else if (!pageResult.textOnly && shouldRefreshExtractedSheet(
                     existingSheet.reviewStatus
                 )) {
                     await tx.sheet.update({
@@ -375,10 +395,12 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
                 pageResults
             })
 
+            // A text-only retry cannot disprove previously observed visual callouts.
+            const visualPages = indexedPages.filter(page =>
+                !textPages.some(result => result.pageNumber === page.pageNumber)
+            )
             await tx.sheetReference.deleteMany({
-                where: {
-                    sourcePage: { drawingId: run.drawingId }
-                }
+                where: { sourcePageId: { in: visualPages.map(page => page.id) } }
             })
 
             if (resolvedReferences.length > 0) {
@@ -413,8 +435,9 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
                     rawOutput: {
                         pageResults,
                         reviewMode: run.reviewMode,
-                        analysisMode: 'page-by-page-vision',
-                        scoringVersion: 'confidence-weighted-v1',
+                        analysisMode: textPages.length === 0 ? 'page-by-page-vision'
+                            : textPages.length === pageResults.length ? 'text-only' : 'mixed',
+                        scoringVersion: textPages.length ? null : 'confidence-weighted-v1',
                         durationMs
                     }
                 },

@@ -202,8 +202,10 @@ export const buildRevisionComparison = ({ previous, current }) => {
     })
     const previousAnalysis = previous.analyses?.[0] || null
     const currentAnalysis = current.analyses?.[0] || null
-    const findingsReady = previousAnalysis?.status === 'COMPLETED' &&
-        currentAnalysis?.status === 'COMPLETED'
+    const findingsReady = [previousAnalysis, currentAnalysis].every(analysis =>
+        analysis?.status === 'COMPLETED' &&
+        !['text-only', 'mixed'].includes(analysis.rawOutput?.analysisMode)
+    )
     const hasFailed = current.status === 'FAILED' || previous.status === 'FAILED' ||
         currentAnalysis?.status === 'FAILED' || previousAnalysis?.status === 'FAILED'
     const isProcessing = ['PENDING', 'PROCESSING'].includes(current.status) ||
