@@ -1,0 +1,368 @@
+import { lazy, Suspense, useMemo, useState } from 'react'
+import {
+  ArrowUp,
+  Box,
+  DraftingCompass,
+  LockKeyhole,
+  RotateCcw,
+  RotateCw,
+  Sparkles,
+  Minus,
+  Plus,
+} from 'lucide-react'
+import { selectPlanFloor, drawPlan } from '../../../../shared/floor-plan.mjs'
+import { planQualityReport } from '../../../../shared/plan-quality.mjs'
+import { editPlan, balancePlan } from '../../../../shared/plan-edit.mjs'
+import Inspector from './Inspector'
+
+const ModelView = lazy(() => import('./ModelView'))
+function Drawing({ plan, selected, setSelected, changed }) {
+  const top = plan.bounds.y + plan.bounds.height
+  const [zoom, setZoom] = useState(1)
+  return (
+    <>
+      <div className="drawing-scroll">
+        <svg
+          className="plan-preview"
+          style={{ width: zoom * 100 + '%', height: zoom * 100 + '%' }}
+          viewBox={plan.bounds.x + ' 0 ' + plan.bounds.width + ' ' + plan.bounds.height}
+          role="img"
+          aria-label="Floor plan in metres, front entrance at the bottom"
+        >
+          <g transform={'translate(0 ' + top + ') scale(1 -1)'}>
+            {plan.rooms.map((r) => (
+              <rect
+                key={r.id}
+                className={
+                  'plan-room ' + (r.id === selected ? 'selected' : changed?.includes(r.id) ? 'changed' : '')
+                }
+                x={r.x}
+                y={r.y}
+                width={r.width}
+                height={r.height}
+                onClick={() => setSelected(r.id)}
+              />
+            ))}
+            {plan.lines.map((l, i) => (
+              <line
+                key={i}
+                className={'plan-line layer-' + l.layer.toLowerCase()}
+                x1={l.x1}
+                y1={l.y1}
+                x2={l.x2}
+                y2={l.y2}
+              />
+            ))}
+          </g>
+          {plan.labels
+            .filter((l) => zoom > 2 || l.height >= 0.2)
+            .map((l, i) => (
+              <text key={i} x={l.x} y={top - l.y} fontSize={l.height}>
+                {l.text}
+              </text>
+            ))}
+          {zoom <= 2 &&
+            plan.rooms.map((r) => (
+              <text
+                key={r.id}
+                className="room-caption"
+                x={r.x + r.width / 2}
+                y={top - r.y - r.height / 2}
+                textAnchor="middle"
+                fontSize={Math.min(0.62, (r.width - 0.4) / (r.name.length * 0.6))}
+              >
+                {r.name}
+              </text>
+            ))}
+        </svg>
+      </div>
+      <div className="model-tools glass">
+        <button aria-label="Zoom out" disabled={zoom === 1} onClick={() => setZoom(zoom - 1)}>
+          <Minus />
+        </button>
+        <button aria-label="Fit drawing" onClick={() => setZoom(1)}>
+          {zoom * 100}%
+        </button>
+        <button aria-label="Zoom in" disabled={zoom === 8} onClick={() => setZoom(zoom + 1)}>
+          <Plus />
+        </button>
+      </div>
+    </>
+  )
+}
+
+export default function Workbench({
+  result,
+  floorId,
+  setFloorId,
+  selected,
+  setSelected,
+  busy,
+  onSave,
+  past,
+  future,
+  travel,
+  download,
+  history,
+  sample,
+  pending,
+  setPending,
+  translate,
+}) {
+  const [model, setModel] = useState(true)
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  const [thinking, setThinking] = useState(false)
+  const [ai, setAi] = useState(false)
+  const full = useMemo(() => (result.plan.furniture ? result.plan : drawPlan(result.plan)), [result])
+  const displayed = pending?.plan || full
+  const plan = useMemo(() => selectPlanFloor(displayed, floorId), [displayed, floorId])
+  const quality = planQualityReport(plan)
+  const disabled = busy || thinking || Boolean(pending)
+  async function request(input, interpret = false) {
+    if (disabled) return
+    setError('')
+    try {
+      setThinking(true)
+      const edit = interpret ? await translate(input, selected) : input
+      const rebalance = /^balance rooms$/i.test(edit.trim())
+      const revision = rebalance ? balancePlan(full, floorId) : editPlan(full, edit, selected)
+      setPending({ ...revision, edit, scope: floorId, selection: selected })
+      if (floorId !== 'all' && revision.changes.some((id) => !plan.rooms.some((r) => r.id === id)))
+        setFloorId('all')
+      setSelected(revision.focus || revision.changes[0])
+    } catch (e) {
+      setError(
+        e.message.includes('already matches') && input === 'Balance rooms'
+          ? 'No improvement found within unlocked partitions. Try moving a room or changing the brief.'
+          : e.message,
+      )
+    } finally {
+      setThinking(false)
+      requestAnimationFrame(() =>
+        document.querySelector('.studio-desk .command')?.scrollIntoView({ block: 'nearest' }),
+      )
+    }
+  }
+  const focused = plan.rooms.find((r) => r.id === selected)
+  const examples = ['Grow Living by 30 cm', 'Move Kitchen next to Dining', 'Lock Bedroom 1']
+  return (
+    <>
+      <main className="studio-desk">
+        <div className="studio-board glass">
+          <div className="board-top">
+            <select
+              value={floorId}
+              aria-label="View and export floor"
+              onChange={(e) => {
+                setFloorId(e.target.value)
+                setSelected(null)
+              }}
+            >
+              <option value="all">All floors</option>
+              {full.floors.map((f) => (
+                <option value={f.id} key={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+            <div className="segments">
+              <button aria-pressed={!model} onClick={() => setModel(false)}>
+                <DraftingCompass />
+                2D
+              </button>
+              <button aria-pressed={model} onClick={() => setModel(true)}>
+                <Box />
+                3D
+              </button>
+            </div>
+            <div className="undo-group">
+              <button
+                aria-label="Undo edit"
+                title="Undo edit"
+                disabled={disabled || !past.length}
+                onClick={() => {
+                  travel(-1)
+                  setError('')
+                }}
+              >
+                <RotateCcw />
+              </button>
+              <button
+                aria-label="Redo edit"
+                title="Redo edit"
+                disabled={disabled || !future.length}
+                onClick={() => {
+                  travel(1)
+                  setError('')
+                }}
+              >
+                <RotateCw />
+              </button>
+            </div>
+          </div>
+          <div className="stage">
+            <span className="stage-title">
+              {pending
+                ? 'Edit preview'
+                : sample
+                  ? 'Sample home'
+                  : result.edit
+                    ? 'Saved revision'
+                    : result.model || 'Concept home'}
+            </span>
+            {model ? (
+              <Suspense fallback={<p className="loading-model">Preparing model…</p>}>
+                <ModelView plan={plan} selected={selected} onSelect={setSelected} />
+              </Suspense>
+            ) : (
+              <Drawing plan={plan} selected={selected} setSelected={setSelected} changed={pending?.changes} />
+            )}
+          </div>
+          <div className="board-foot">
+            <span>
+              <b>{quality.totalRoomArea} m²</b> clear zones
+            </span>
+            <span>
+              <b>{plan.rooms.length}</b> zones
+            </span>
+            <span>
+              <b>{plan.doors.length}</b> doors
+            </span>
+            <span className="mode-help">
+              {model ? 'Drag to orbit · select a room' : 'Zoom to 300% for dimensions'}
+            </span>
+          </div>
+        </div>
+        <section className="command glass">
+          <div className="section-head">
+            <h2>
+              <Sparkles /> Edit this plan
+            </h2>
+            {translate && (
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={ai}
+                  onChange={(e) => setAi(e.target.checked)}
+                />{' '}
+                AI interpretation
+              </label>
+            )}
+            {focused && (
+              <span>
+                {focused.locked && <LockKeyhole />}
+                {focused.name}
+              </span>
+            )}
+          </div>
+          {pending ? (
+            <div className="edit-preview">
+              <strong>{pending.edit}</strong>
+              {pending.error && <p role="alert">{pending.error}</p>}
+              <p>
+                Review notes across all floors · {planQualityReport(full).warningCount} →{' '}
+                {pending.quality.warningCount}
+              </p>
+              {pending.changes.map((id) => {
+                const before = full.rooms.find((r) => r.id === id),
+                  after = pending.plan.rooms.find((r) => r.id === id)
+                return (
+                  <p key={id}>
+                    {before.name}
+                    {before.name !== after.name ? ' → ' + after.name : ''} · {before.area.toFixed(2)} →{' '}
+                    {after.area.toFixed(2)} m²
+                    {before.x !== after.x || before.y !== after.y ? ' · moved' : ''}
+                    {!!before.locked !== !!after.locked ? (after.locked ? ' · locked' : ' · unlocked') : ''}
+                  </p>
+                )
+              })}
+              <div className="actions">
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    onSave(pending)
+                    setText('')
+                  }}
+                >
+                  Apply revision
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setSelected(pending.selection)
+                    setFloorId(pending.scope)
+                    setPending(null)
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  request(text, ai)
+                }}
+              >
+                <input
+                  aria-label="Describe your edit"
+                  disabled={disabled}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder={focused ? 'Make it bigger by 20 cm…' : 'Try “Swap Kitchen and Dining”…'}
+                  maxLength={500}
+                  required
+                />
+                <button aria-label="Preview edit" className="primary" disabled={disabled || !text.trim()}>
+                  <ArrowUp />
+                </button>
+              </form>
+              {thinking && <p role="status">Interpreting your edit…</p>}
+              {error && <p role="alert">{error}</p>}
+              <div className="quick-edits">
+                {examples.map((s) => (
+                  <button
+                    disabled={disabled}
+                    key={s}
+                    onClick={() => {
+                      setText(s)
+                      request(s)
+                    }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+              <details>
+                <summary>Edit examples · {ai ? 'sent to your AI provider' : 'local commands'}</summary>
+                <p>
+                  Use names or tags. Try “Set Living to 4 m”, “Shrink D01 by 20 cm”, “Swap Kitchen with
+                  Dining”, “Move Office to the rear”, “Unlock D02” or “Convert D10 to a bathroom” for a
+                  flexible zone. Chain edits with commas. Depth changes move shared partitions. “Bigger”
+                  defaults to 30 cm deeper.
+                </p>
+              </details>
+              {result.edit && <p className="hint">Last edit · {result.edit}</p>}
+            </>
+          )}
+        </section>
+      </main>
+      <Inspector
+        plan={plan}
+        fullPlan={displayed}
+        quality={quality}
+        selected={selected}
+        setSelected={setSelected}
+        request={request}
+        disabled={disabled}
+        download={download}
+        revisions={history}
+      />
+    </>
+  )
+}
