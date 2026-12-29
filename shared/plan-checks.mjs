@@ -38,7 +38,7 @@ export function changeRule(result, action) {
   }
   return {
     plan, rules: next, quality: planQualityReport(plan), changes: [],
-    focus: result.focus ?? null, conversation: result.conversation ?? [],
+    focus: room?.id ?? null, conversation: result.conversation ?? [],
     edit: (remove ? 'Remove ' : previous ? 'Update ' : 'Add ') + ruleLabel(rule),
     mode: 'Edited concept'
   }

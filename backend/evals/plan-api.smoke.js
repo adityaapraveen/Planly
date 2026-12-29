@@ -28,19 +28,30 @@ try {
   const listed = (await (await request('')).json()).data.records
   assert.equal(listed.length, 1)
   assert.equal(listed[0].starred, true)
-  const edit = { method: 'POST', body: {edit: 'Lock Living'} }
+  const note = { rationale:'Protect the entrance', evidence:'https://example.org/brief#page=3' }
+  const edit = { method: 'POST', body: {edit: 'Lock Living', note} }
   assert.equal((await request('/'+record.id+'/revisions', ids[1], edit)).status,404)
-  assert.equal((await request('/'+record.id+'/interpret', ids[1], edit)).status,404)
+  assert.equal((await request('/'+record.id+'/interpret', ids[0], edit)).status,400)
+  assert.equal((await request('/'+record.id+'/interpret', ids[1], {method:'POST', body:{edit:'Lock Living'}})).status,404)
   const revision = await request('/'+record.id+'/revisions',ids[0],edit)
   assert.equal(revision.status,201)
   const child = (await revision.json()).data.record
   const revised = (await (await request('/'+child.id)).json()).data.record.result
+  const [decision] = revised.decisions
+  assert.deepEqual(decision.actor,{id:ids[0],name:'Plan smoke fixture'})
+  assert.equal(decision.rationale,note.rationale)
+  assert.equal(decision.evidence,note.evidence)
+  assert.equal(decision.approvedAt,child.createdAt)
+  assert.equal(decision.revisionId,child.id)
+  assert.equal(decision.parentId,record.id)
+  assert.equal(decision.rooms[0].id,record.result.plan.rooms[0].id)
   assert.equal(revised.conversation[0].edit,'Lock Living')
   const follow = await request('/'+child.id+'/revisions',ids[0],{
     method:'POST', body:{edit:'unlock it',instruction:'Allow changes to it again'}
   })
   assert.equal(follow.status,201)
   const updated = (await follow.json()).data.record.result
+  assert.deepEqual(updated.decisions[1],decision)
   assert.equal(updated.conversation.length,2)
   assert.equal(updated.conversation[1].instruction,'Allow changes to it again')
   assert.equal(updated.plan.rooms[0].locked,false)
@@ -52,9 +63,14 @@ try {
   assert.equal((await fetch(`${origin}/api/plans`)).status, 401)
   const rule = {kind:'position',roomId:record.result.plan.rooms[0].id}
   const apply = (id,body,owner=ids[0]) => request('/'+id+'/revisions',owner,{method:'POST',body})
+  for (const invalid of [{ actor:{id:ids[1]} }, { evidence:'javascript:alert(1)' }, { rationale:'x'.repeat(601) }]) {
+    assert.equal((await apply(record.id,{edit:'lock living',note:invalid})).status,400)
+  }
   assert.equal((await apply(record.id,{rule},ids[1])).status,404)
   assert.equal((await apply(record.id,{rule:{...rule,baseline:{x:10}}})).status,400)
-  const checked = (await (await apply(record.id,{rule})).json()).data.record
+  const checked = (await (await apply(record.id,{rule,note})).json()).data.record
+  assert.equal(checked.result.decisions[0].rationale,note.rationale)
+  assert.equal(checked.result.decisions.length,1)
   assert.equal(checked.result.rules[0].baseline.x,record.result.plan.rooms[0].x)
   const conflict = await apply(checked.id,{edit:'grow living by 10 cm'})
   assert.equal(conflict.status,422)

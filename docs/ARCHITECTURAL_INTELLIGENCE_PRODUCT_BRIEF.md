@@ -922,7 +922,11 @@ Checks use the room schedule rounded to 0.01 m² and exclude corridors. Fixed fo
 
 **Acceptance scenario.** Set a minimum dining area of 10 m² and lock the staircase. Ask to enlarge the living room, then say “make it another 30 cm wider.” If the proposal reduces dining space to 9.6 m², show the shortfall and a feasible alternative if one exists. Preserve the original until approval. Reopen the project and verify that the conversation, checks, and previous revision are recoverable.
 
-### Next — project decisions and drawing coordination
+### Project decisions and drawing coordination
+
+**Decision memory · December 29, 2026.** Apply a room edit or confirm a design check to record a decision. “Record why” accepts an optional rationale and one HTTPS evidence link. Select a room and open Decision history to see affected revisions or show all rooms. Reopen a previous revision to inspect the plan at that point. Older decisions load in groups of 20 along that revision’s ancestry. Cancelled previews and earlier revisions without recorded decisions are excluded.
+
+Account decisions use the authenticated user and server timestamp. Local saves are marked unverified. These approvals record the editor’s action in Plan Studio and do not represent independent professional sign-off. Evidence links are user-supplied references. Planly does not fetch or verify their contents. Decision metadata is excluded from AI edit prompts and concept exports.
 
 | Priority | Feature | First usable outcome |
 | --- | --- | --- |

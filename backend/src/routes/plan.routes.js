@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { evidenceLink, recordDecision } from '../../../shared/plan-decisions.mjs'
 import express from 'express'
 import { z } from 'zod'
 import { requireAuth } from '../middlewares/requireAuth.js'
@@ -38,9 +40,15 @@ planRouter.post('/:id/interpret', questionRateLimit, asyncHandler(async (req,res
   res.json({success:true,data:{edit}})
 }))
 
+const noteSchema = z.object({
+  rationale: z.string().trim().min(1).max(600).optional(),
+  evidence: z.string().trim().max(1000).refine(value => Boolean(evidenceLink(value)), 'Use an HTTPS link without credentials.').optional()
+}).strict().optional()
+
 const revisionSchema = z.union([
-  editSchema.extend({ instruction: z.string().trim().min(1).max(500).optional() }),
+  editSchema.extend({ note: noteSchema, instruction: z.string().trim().min(1).max(500).optional() }),
   z.object({
+    note: noteSchema,
     rule: z.object({
       kind: z.enum(['min','max','position']),
       roomId: z.string().min(1).max(80).optional(),
@@ -63,9 +71,14 @@ planRouter.post('/:id/revisions', asyncHandler(async (req,res)=>{
     const conflict = reviewChecks(parent.result.rules, parent.result.plan, revision.plan).find(c => c.blocked)
     if (conflict) throw new AppError('Resolve the design check first — ' + ruleLabel(conflict.rule), 422)
   }
-  const result = { ...revision, parentId:parent.id }
+  const id = randomUUID()
+  const createdAt = new Date()
+  const result = recordDecision(parent.result, revision, {
+    id, parentId:parent.id, approvedAt:createdAt.toISOString(),
+    actor:{ id:req.user.id, name:req.user.name }, note:input.note, rule:input.rule
+  })
   const record = await prisma.generatedPlan.create({data:{
-    userId:req.user.id, title:result.edit.slice(0,80), prompt:parent.prompt,
+    id, createdAt, userId:req.user.id, title:result.edit.slice(0,80), prompt:parent.prompt,
     mode:'revision', status:'COMPLETED', result
   }})
   res.status(201).json({success:true,data:{record}})

@@ -13,6 +13,7 @@ import {
 import { selectPlanFloor, drawPlan } from '../../../../shared/floor-plan.mjs'
 import { planQualityReport } from '../../../../shared/plan-quality.mjs'
 import { proposeRevision, historyDirection, checkInstruction } from '../../../../shared/plan-conversation.mjs'
+import DecisionMemory, { DecisionApproval } from './DecisionMemory'
 import DesignImpact from './DesignImpact'
 import { designImpact } from '../../../../shared/plan-impact.mjs'
 import DesignChecks from './DesignChecks'
@@ -143,6 +144,9 @@ export default function Workbench({
   setSelected,
   busy,
   onSave,
+  activePlanId,
+  earlierDecisions,
+  openRevision,
   past,
   future,
   travel,
@@ -340,6 +344,15 @@ export default function Workbench({
             disabled={disabled}
             preview={(revision, rule) => setPending({ ...revision, rule, scope: floorId, selection: selected })}
           />
+          <DecisionMemory
+            key={activePlanId}
+            result={result}
+            selected={selected}
+            activePlanId={activePlanId}
+            earlierDecisions={earlierDecisions}
+            openRevision={openRevision}
+            disabled={disabled}
+          />
           {result.conversation?.length > 0 && (
             <details className="edit-thread">
               <summary>Recent conversation · {result.conversation.length} accepted</summary>
@@ -372,7 +385,7 @@ export default function Workbench({
             </div>
           ) : pending ? (
             <div className="edit-preview">
-              <strong>{pending.edit}</strong>
+              <strong>Proposed · {pending.edit}</strong>
               {pending.error && <p role="alert">{pending.error}</p>}
               {impact && (
                 <DesignImpact
@@ -393,28 +406,21 @@ export default function Workbench({
                   }}
                 />
               )}
-              <div className="actions">
-                <button
-                  className="primary"
-                  disabled={busy || regression}
-                  onClick={() => {
-                    onSave(pending)
-                    setText('')
-                  }}
-                >
-                  {pending.rule ? 'Confirm check change' : 'Apply revision'}
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    setSelected(pending.selection)
-                    setFloorId(pending.scope)
-                    setPending(null)
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
+              <DecisionApproval
+                key={pending.edit}
+                pending={pending}
+                busy={busy}
+                regression={regression}
+                onApprove={(note) => {
+                  onSave(pending, note)
+                  setText('')
+                }}
+                onCancel={() => {
+                  setSelected(pending.selection)
+                  setFloorId(pending.scope)
+                  setPending(null)
+                }}
+              />
             </div>
           ) : (
             <>

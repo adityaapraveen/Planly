@@ -23,6 +23,7 @@ import {
   floorPlanScheduleCsv,
 } from '../../../shared/floor-plan.mjs'
 import { planQualityReport, roomScheduleCsv } from '../../../shared/plan-quality.mjs'
+import { recordDecision, decisionPage, conceptExport } from '../../../shared/plan-decisions.mjs'
 import Workbench from './studio/Workbench'
 import './PlanStudio.css'
 
@@ -382,7 +383,22 @@ export function PlanStudio({ demo = false }) {
       setAccountBusy(false)
     }
   }
-  const saveRevision = async (revision) => {
+  const openRevision = (id) => {
+    const local = history.find(entry => entry.id === id)
+    if (local) openGeneratedPlan(local)
+    else if (!demo && isAuthenticated && /^[a-f0-9-]{36}$/i.test(id)) openAccountPlan({ id })
+    else setError('That revision is unavailable on this device.')
+  }
+  const earlierDecisions = async (id) => {
+    const local = history.find(entry => entry.id === id)
+    if (local) return decisionPage(local.result)
+    if (!demo && isAuthenticated && /^[a-f0-9-]{36}$/i.test(id)) {
+      const response = await apiFetch('/api/plans/' + id)
+      return decisionPage(response.data.record.result)
+    }
+    throw new Error('Earlier decisions are unavailable on this device.')
+  }
+  const saveRevision = async (revision, note) => {
     setBusy(true)
     try {
       const { edit, selection, scope, conversation, rule } = revision
@@ -393,7 +409,7 @@ export function PlanStudio({ demo = false }) {
           record = (
             await apiFetch('/api/plans/' + activePlanId + '/revisions', {
               method: 'POST',
-              body: rule ? { rule } : { edit, selection, scope, instruction },
+              body: rule ? { rule, note } : { edit, selection, scope, instruction, note },
             })
           ).data.record
           setAccountPlans((prev) => [record, ...prev.filter((r) => r.id !== record.id)])
@@ -406,12 +422,13 @@ export function PlanStudio({ demo = false }) {
         }
       }
       if (!record) {
+        const id = crypto.randomUUID()
+        const createdAt = new Date().toISOString()
         record = {
-          id: crypto.randomUUID(),
-          prompt: submitted,
-          mode: 'local',
-          createdAt: new Date().toISOString(),
-          result: { ...revision, mode: 'Edited concept', parentId: activePlanId },
+          id, prompt: submitted, mode: 'local', createdAt,
+          result: recordDecision(result, revision, {
+            id, parentId: activePlanId, approvedAt: createdAt, actor: null, note, rule,
+          }),
         }
         setHistory((prev) => [record, ...prev])
       }
@@ -419,6 +436,8 @@ export function PlanStudio({ demo = false }) {
       setFuture([])
       setResult(record.result)
       setSelected(record.result.focus ?? null)
+      const target = record.result.plan.rooms.find(room => room.id === record.result.focus)
+      if (floorId !== 'all' && target && target.floorId !== floorId) setFloorId(target.floorId)
       setActivePlanId(record.id)
       setPending(null)
       setError('')
@@ -771,7 +790,7 @@ export function PlanStudio({ demo = false }) {
                     disabled={blocked}
                     onClick={() =>
                       download(
-                        JSON.stringify({ ...result, conversation: undefined, prompt: submitted }, null, 2),
+                        JSON.stringify(conceptExport(result, submitted), null, 2),
                         'planly-concept.json',
                         'application/json',
                       )
@@ -823,6 +842,9 @@ export function PlanStudio({ demo = false }) {
         {result ? (
           <Workbench
             key={workspace}
+            earlierDecisions={earlierDecisions}
+            openRevision={openRevision}
+            activePlanId={activePlanId}
             result={result}
             floorId={floorId}
             setFloorId={setFloorId}
