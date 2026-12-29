@@ -14,8 +14,9 @@ function formatReviewDate(value) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
 }
 
-export function IssueCard({ issue, index, selected, onClick, onStatusChange, onCopyLink }) {
+export function IssueCard({ issue, evidence, index, selected, onClick, onStatusChange, onCopyLink }) {
   const id = getIssueStableId(issue, index)
+  const widthCheck = issue.category === 'Door width check'
   const reviewed = issue.status && issue.status !== 'OPEN'
 
   return (
@@ -29,19 +30,19 @@ export function IssueCard({ issue, index, selected, onClick, onStatusChange, onC
         </div>
         <div className={`finding-origin ${reviewed ? 'reviewed' : ''}`}>
           {reviewed ? <CheckCircle2 size={12} /> : <Sparkles size={12} />}
-          {reviewed ? `Human ${statusLabels[issue.status]?.toLowerCase()}` : 'AI-assisted · review required'}
+          {reviewed ? `Human ${statusLabels[issue.status]?.toLowerCase()}` : widthCheck ? 'Dimension check · verify both entries' : 'AI-assisted · review required'}
         </div>
-        <p className="meta">Page {issue.page || 1} · {issue.category || 'General'}</p>
+        <p className="meta">Page {issue.page || 1} · {evidence?.source || 'Source unknown'}{!evidence?.limited && ' · ' + (issue.category || 'General')}</p>
         {issue.hasLocation === false && <p className="meta">No pinpoint location available on drawing.</p>}
         {issue.explanation && <p>{issue.explanation}</p>}
         {issue.recommendation && <p className="recommendation">Recommendation: {issue.recommendation}</p>}
-        {issue.confidence != null && <p className="meta">Model confidence: {Math.round(Number(issue.confidence) * 100)}% · not a calibrated probability</p>}
+        {!evidence?.limited && issue.confidence != null && <p className="meta">Model confidence: {Math.round(Number(issue.confidence) * 100)}% · not a calibrated probability</p>}
       </button>
 
-      {issue.reviewReason && (
+      {(issue.reviewReason || issue.reviewerNote) && (
         <div className="finding-review-summary">
           <strong>Reviewer rationale</strong>
-          <p>{issue.reviewReason}</p>
+          {issue.reviewReason && <p>{issue.reviewReason}</p>}
           {issue.reviewerNote && <p>{issue.reviewerNote}</p>}
           {issue.reviewedAt && <small><Clock3 size={11} /> {formatReviewDate(issue.reviewedAt)}</small>}
         </div>

@@ -1,3 +1,4 @@
+import { getIssueStableId } from './issue-id'
 import { IssueOverlay } from './IssueOverlay'
 import { ReferenceOverlay } from './ReferenceOverlay'
 
@@ -22,7 +23,7 @@ export function DrawingPage({
           className="drawing-image"
         />
         {pageIssues.map((issue, index) => {
-          const overlayId = issue.id || `${issue.page || page.pageNumber}-${index}`
+          const overlayId = getIssueStableId(issue, index)
           return (
             <IssueOverlay
               key={overlayId}

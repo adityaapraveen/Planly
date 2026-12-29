@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { AlertCircle, RefreshCcw } from 'lucide-react'
 import { getDrawingReport, updateSheetMetadata } from '../api/drawings.api'
 import {
@@ -10,6 +10,8 @@ import {
 import { StatusBadge } from '../components/analysis/StatusBadge'
 import { AnalysisLoader } from '../components/analysis/AnalysisLoader'
 import { AnalysisSummary } from '../components/analysis/AnalysisSummary'
+import { ReviewToolbar } from '../components/analysis/ReviewToolbar'
+import { filterFindings, findingsCsv, pageEvidence } from '../components/analysis/review-evidence'
 import { DrawingViewer } from '../components/analysis/DrawingViewer'
 import { IssueSidebar } from '../components/analysis/IssueSidebar'
 import { SheetIndex } from '../components/analysis/SheetIndex'
@@ -30,7 +32,8 @@ const REVIEW_MODE_OPTIONS = [
 ]
 
 function normalizeIssues(issues) {
-  return Array.isArray(issues) ? issues : []
+  if (!Array.isArray(issues)) return []
+  return issues.map((issue, index) => issue.id ? issue : { ...issue, localId: 'legacy-' + index })
 }
 
 function toApiUrl(rawPath) {
@@ -40,11 +43,6 @@ function toApiUrl(rawPath) {
   const normalizedPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`
   const safeBase = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL
   return `${safeBase}${normalizedPath}`
-}
-
-function escapeCsv(value) {
-  const text = String(value ?? '')
-  return `"${text.replaceAll('"', '""')}"`
 }
 
 function mapPages(pages) {
@@ -58,7 +56,28 @@ function mapPages(pages) {
 
 export function DrawingReport() {
   const { drawingId } = useParams()
-  const [reviewMode, setReviewMode] = useState('SUBMISSION_READINESS')
+  const [params, setParams] = useSearchParams()
+  const reviewMode = REVIEW_MODE_OPTIONS.find(option => option.value === params.get('reviewMode'))?.value
+    || 'SUBMISSION_READINESS'
+  return (
+    <ReportContent
+      key={drawingId + reviewMode}
+      drawingId={drawingId}
+      reviewMode={reviewMode}
+      setReviewMode={mode => setParams({ reviewMode: mode })}
+    />
+  )
+}
+
+function ReportContent({ drawingId, reviewMode, setReviewMode }) {
+  const [activePage, setActivePage] = useState(null)
+  const [zoom, setZoom] = useState(100)
+  const viewer = useRef(null)
+  const [filters, setFilters] = useState(() => ({
+    query: '',
+    severity: 'ALL',
+    statusFilter: new URLSearchParams(window.location.search).has('finding') ? 'ALL' : 'ACTIVE',
+  }))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [drawing, setDrawing] = useState(null)
@@ -155,13 +174,17 @@ export function DrawingReport() {
   const pages = useMemo(() => mapPages(drawingPages), [drawingPages])
   const issues = useMemo(() => normalizeIssues(analysisIssues), [analysisIssues])
   const references = useMemo(() => graphReferences || [], [graphReferences])
+  const evidence = useMemo(() => pageEvidence(drawing), [drawing])
+  const visiblePages = activePage ? pages.filter(page => page.pageNumber === activePage) : pages
+  const pageIssues = activePage ? issues.filter(issue => issue.page === activePage) : issues
+  const visibleIssues = filterFindings(pageIssues, filters)
   const pdfUrl = toApiUrl(drawing?.fileUrl || drawing?.filePath)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    const findingId = selectedIssueId || params.get('finding')
-    const referenceId = selectedReferenceId || params.get('reference')
-    const issue = findingId ? issues.find((candidate) => candidate.id === findingId) : null
+    const findingId = selectedIssueId
+    const referenceId = selectedReferenceId
+    const issue = findingId ? issues.find((candidate) => (candidate.id || candidate.localId) === findingId) : null
     const reference = referenceId ? references.find((candidate) => candidate.id === referenceId) : null
     const pageNumber = Number(issue?.page || reference?.source?.pageNumber || params.get('page') || 1)
 
@@ -170,13 +193,15 @@ export function DrawingReport() {
     const node = pageRefs.current[pageNumber]
     if (node) {
       const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      node.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
+      const target = node.querySelector('.issue-overlay.active, .reference-overlay.active') || node
+      target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center', inline: 'center' })
     }
-  }, [issues, references, selectedIssueId, selectedReferenceId])
+  }, [issues, references, selectedIssueId, selectedReferenceId, zoom, loading])
 
   const handleRetry = async () => {
     try {
       setRetrying(true)
+      selectPage(null)
       setError('')
       const force = drawing?.analysis?.status === 'FAILED' ||
         drawing?.analysis?.status === 'COMPLETED'
@@ -199,21 +224,18 @@ export function DrawingReport() {
     }
   }
 
+  const selectPage = (number) => {
+    setActivePage(number)
+    setSelectedIssueId(null)
+    setSelectedReferenceId(null)
+    setInteractionMessage('')
+    viewer.current?.scrollTo({ top: 0, left: 0 })
+  }
+
   const handleSelectIssue = (issue, id) => {
     setInteractionMessage('')
     setSelectedReferenceId(null)
     setSelectedIssueId(id)
-
-    if (issue?.hasLocation === false) {
-      setInteractionMessage('This issue has no pinpoint location, so only the card is highlighted.')
-      return
-    }
-
-    const pageNumber = Number(issue.page || 1)
-    const node = pageRefs.current[pageNumber]
-    if (node) {
-      node.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
   }
 
   const handleIssueStatusChange = (issue, nextStatus) => {
@@ -267,7 +289,7 @@ export function DrawingReport() {
 
   const handleCopyFindingLink = async (issue) => {
     const url = new URL(window.location.href)
-    url.searchParams.set('finding', issue.id)
+    url.search = new URLSearchParams({ reviewMode, finding: issue.id }).toString()
     try {
       await navigator.clipboard.writeText(url.toString())
       setInteractionMessage('Exact finding link copied to the clipboard.')
@@ -276,32 +298,21 @@ export function DrawingReport() {
     }
   }
 
-  const handleExportFindings = () => {
-    const headers = ['Finding ID', 'Title', 'Severity', 'Category', 'Page', 'Model confidence', 'Status', 'Reviewer rationale', 'Reviewer note', 'Reviewed at']
-    const rows = issues.map((issue) => [
-      issue.id,
-      issue.title,
-      issue.severity,
-      issue.category,
-      issue.page,
-      issue.confidence,
-      issue.status || 'OPEN',
-      issue.reviewReason,
-      issue.reviewerNote,
-      issue.reviewedAt,
-    ])
-    const csv = [headers, ...rows].map((row) => row.map(escapeCsv).join(',')).join('\n')
+  const handleExportFindings = (findings) => {
+    const csv = findingsCsv(findings, evidence, reviewMode)
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const anchor = document.createElement('a')
     anchor.href = url
     anchor.download = `${drawing.fileName.replace(/\.pdf$/i, '')}-${reviewMode.toLowerCase()}-review-register.csv`
     anchor.click()
-    URL.revokeObjectURL(url)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   const registerPageRef = (pageNumber, node) => {
     if (node) {
       pageRefs.current[pageNumber] = node
+    } else {
+      delete pageRefs.current[pageNumber]
     }
   }
 
@@ -310,11 +321,7 @@ export function DrawingReport() {
     setSelectedIssueId(null)
     setSelectedReferenceId(reference.id)
 
-    const pageNumber = Number(reference.source?.pageNumber || 1)
-    const node = pageRefs.current[pageNumber]
-    if (node) {
-      node.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
+    if (activePage) setActivePage(Number(reference.source?.pageNumber || 1))
 
     if (reference.hasLocation === false) {
       setInteractionMessage('This reference has no pinpoint location; its source page has been selected.')
@@ -456,11 +463,12 @@ export function DrawingReport() {
       ) : (
         <>
           <AnalysisSummary analysis={drawing.analysis} issues={issues} />
+          <ReviewToolbar evidence={evidence} page={activePage} onPage={selectPage} zoom={zoom} onZoom={setZoom} />
           <div className="report-layout">
-            <div className="report-viewer-pane">
+            <div className="report-viewer-pane" ref={viewer} style={{ '--drawing-zoom': zoom + '%' }}>
               <DrawingViewer
-                pages={pages}
-                issues={issues}
+                pages={visiblePages}
+                issues={visibleIssues.map(item => item.issue)}
                 references={references}
                 selectedIssueId={selectedIssueId}
                 selectedReferenceId={selectedReferenceId}
@@ -471,7 +479,14 @@ export function DrawingReport() {
               />
             </div>
             <IssueSidebar
-              issues={issues}
+              issues={pageIssues}
+              visibleIssues={visibleIssues}
+              filters={filters}
+              onFilter={change => {
+                setFilters(previous => ({ ...previous, ...change }))
+                setSelectedIssueId(null)
+              }}
+              evidence={evidence}
               selectedIssueId={selectedIssueId}
               onSelectIssue={handleSelectIssue}
               onStatusChange={handleIssueStatusChange}

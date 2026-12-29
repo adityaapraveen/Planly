@@ -977,3 +977,75 @@
     flex-wrap: wrap;
   }
 }
+
+.review-toolbar, .review-pages, .review-zoom, .review-toolbar button, .queue-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border: 1px solid var(--surface-border);
+  background: rgba(255, 255, 255, .82);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 10px 12px;
+}
+
+.review-pages {
+  flex: 1 1 280px;
+  overflow-x: auto;
+  padding: 3px;
+}
+
+.review-toolbar button {
+  flex-shrink: 0;
+  color: var(--neutral-700);
+  text-align: left;
+  font-size: var(--font-size-xs);
+  border: 1px solid var(--neutral-200);
+  background: var(--color-white);
+  padding: 7px 11px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.review-toolbar button:hover:not(:disabled),
+.review-toolbar button[aria-pressed=true] {
+  background: var(--primary-50);
+  color: var(--primary-700);
+  border-color: var(--primary-300);
+}
+
+.review-toolbar button:disabled { opacity: .4; cursor: default; }
+.review-pages button { min-height: 49px; }
+.review-pages strong { display: block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-pages small { font-size: 11px; }
+.review-pages button[data-limited=true] small { color: var(--warning-700); }
+.review-zoom { margin-inline-start: auto; }
+.review-zoom output { min-width: 44px; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums; }
+.report-viewer-pane { min-width: 0; min-height: 220px; }
+.drawing-viewer { width: var(--drawing-zoom, 100%); }
+.queue-tools { margin-top: var(--space-3); }
+.queue-tools .finding-search { margin: 0; flex: 1; min-width: 0; }
+.queue-tools select {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--neutral-200);
+  background: var(--color-white);
+  color: var(--neutral-700);
+  min-height: 38px;
+  padding: 0 6px;
+  font-size: var(--font-size-xs);
+}
+.finding-search:focus-within { outline: 2px solid var(--primary-500); }
+.finding-export { white-space: nowrap; }
+.issue-empty .finding-export { margin: 12px auto 0; }
+.issue-card-main { overflow-wrap: anywhere; }
+@media (max-width: 1024px) {
+  .report-layout { grid-template-columns: minmax(0, 1fr); }
+  .report-viewer-pane { max-height: 70vh; }
+}
