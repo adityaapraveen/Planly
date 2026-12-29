@@ -72,3 +72,7 @@ export function contractorReview(projectId, method = 'GET', body) {
 export function getCoordination(projectId) {
   return apiFetch('/api/projects/' + projectId + '/coordination')
 }
+
+export function scopeRegister(projectId, body) {
+  return apiFetch('/api/projects/' + projectId + '/scope', {method:body ? 'PUT' : 'GET', body})
+}

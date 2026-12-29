@@ -157,6 +157,23 @@ try {
     assert.match(seen,/Revised finish schedule/)
     assert.doesNotMatch(seen,/Finish confirmed/)
   } finally { openrouterProvider.generateText = originalGenerate }
+  const scopeUrl = id => origin+'/api/projects/'+id+'/scope'
+  const saveScope = (body,id=project.id) => fetch(scopeUrl(id),{headers,method:'PUT',body:JSON.stringify(body)})
+  const term = {id:randomUUID(),name:'Floor plans',source:'Agreement §2',allowance:2}
+  const change = {id:randomUUID(),date:'2026-12-29',request:'Change entrance',source:'Email #3',
+    termId:term.id,round:3,work:'Revised layout',logged:120,invoiced:60,paid:0,decision:'Pending',reason:''}
+  const register = {version:0,terms:[term],entries:[change]}
+  assert.equal((await fetch(scopeUrl(project.id))).status,401)
+  assert.equal((await saveScope(register,peerProject.id)).status,404)
+  assert.equal((await fetch(scopeUrl(peerProject.id),{headers})).status,404)
+  for (const invalid of [{paid:61},{termId:randomUUID()},{decision:'Additional'},{logged:-1},{work:''}])
+    assert.equal((await saveScope({...register,entries:[{...change,...invalid}]})).status,400)
+  const firstSaves = await Promise.all([saveScope(register),saveScope(register)])
+  assert.deepEqual(firstSaves.map(r=>r.status).sort(),[200,409])
+  assert.equal((await saveScope({...register,version:1})).status,200)
+  assert.equal((await saveScope({...register,version:1})).status,409)
+  assert.deepEqual((await (await fetch(scopeUrl(project.id),{headers})).json()).data,{...register,version:2})
+  console.log('Scope register ownership, validation, concurrency and persistence passed')
   const coordinationUrl = id => origin+'/api/projects/'+id+'/coordination'
   assert.equal((await fetch(coordinationUrl(project.id))).status,401)
   assert.equal((await fetch(coordinationUrl(peerProject.id),{headers})).status,404)
@@ -176,6 +193,7 @@ try {
   assert.equal(comparison.data.rows[0].delta,100)
   console.log('Coordination isolation, current revisions and evidence passed')
   await prisma.project.delete({ where: { id: project.id } })
+  assert.equal(await prisma.projectScope.count(),0)
   assert.equal(await prisma.contractorReview.count({where:{projectId:project.id}}),0)
   console.log('Contractor review ownership, citations, versioned drafts and stale evidence checks passed')
   assert.equal(await prisma.drawingAsset.count(), 0)

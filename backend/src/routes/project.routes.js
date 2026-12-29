@@ -1,3 +1,4 @@
+import { projectScope } from '../services/project-scope.service.js'
 import { projectCoordination } from '../services/coordination.service.js'
 import { knowledgeRouter } from './knowledge.routes.js'
 import { z } from 'zod'
@@ -79,3 +80,10 @@ projectRouter.get('/:projectId/coordination', asyncHandler(async (req,res) => {
   const data = await projectCoordination(req.user.id,z.string().uuid().parse(req.params.projectId))
   res.set('Cache-Control','private, no-store').json({success:true,data})
 }))
+
+const scopeHandler = asyncHandler(async (req,res) => {
+  const data = await projectScope(req.user.id,z.string().uuid().parse(req.params.projectId),
+    req.method === 'PUT' ? req.body ?? {} : undefined)
+  res.set('Cache-Control','private, no-store').json({success:true,data})
+})
+projectRouter.route('/:projectId/scope').get(scopeHandler).put(scopeHandler)

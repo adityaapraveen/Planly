@@ -45,6 +45,7 @@ model GeneratedPlan {
 }
 
 model Project {
+  scope ProjectScope?
   id          String  @id @default(uuid())
   name        String
   description String?
@@ -522,4 +523,14 @@ enum CheckSeverity {
   LOW
   MEDIUM
   HIGH
+}
+
+model ProjectScope {
+  projectId String   @id
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  version   Int      @default(1)
+  register  Json
+  updatedAt DateTime @updatedAt
+
+  @@map("project_scopes")
 }

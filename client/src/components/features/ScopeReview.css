@@ -1,0 +1,28 @@
+.scope-review { min-width: 0; overflow-wrap: anywhere; }
+.scope-review summary { cursor: pointer; font-weight: 600; }
+.scope-review p { font-size: .9rem; line-height: 1.5; margin: 6px 0; }
+.scope-review fieldset, .scope-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(215px,100%),1fr));
+  gap: 14px;
+  border: 0;
+  min-width: 0;
+}
+.scope-review legend { padding-bottom: 12px; font-weight: 600; }
+.scope-review label { display: grid; gap: 6px; font-size: .88rem; min-width: 0; }
+.scope-review fieldset p, .scope-review fieldset .scope-actions { grid-column: 1 / -1; }
+.scope-review input, .scope-review select {
+  padding: 10px;
+  border-radius: 10px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--neutral-300);
+  background: rgba(255,255,255,.9);
+  font: inherit;
+}
+.scope-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.scope-metrics span { padding: 14px; border-radius: 14px; background: #eef5ff; font-size: .85rem; }
+.scope-metrics strong { display: block; font-size: 1.4rem; color: var(--primary-700); margin-top: 5px; }
+.scope-review article { border-top: 1px solid var(--primary-100); padding: 14px 0; }
+.scope-list, .scope-review details { max-height: 60vh; overflow: auto; }
+.scope-review [role="alert"], .scope-flag { color: #923b12; font-weight: 600; }
