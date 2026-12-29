@@ -76,3 +76,7 @@ export function getCoordination(projectId) {
 export function scopeRegister(projectId, body) {
   return apiFetch('/api/projects/' + projectId + '/scope', {method:body ? 'PUT' : 'GET', body})
 }
+
+export function siteChecks(projectId, body) {
+  return apiFetch('/api/projects/' + projectId + '/site-checks', {method:body ? 'POST' : 'GET', body})
+}

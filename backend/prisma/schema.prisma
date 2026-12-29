@@ -202,6 +202,7 @@ model DrawingAsset {
 }
 
 model DrawingPage {
+  siteChecks SiteCheck[]
   id String @id @default(uuid())
 
   pageNumber Int
@@ -533,4 +534,15 @@ model ProjectScope {
   updatedAt DateTime @updatedAt
 
   @@map("project_scopes")
+}
+
+model SiteCheck {
+  id        String      @id @default(uuid())
+  pageId    String
+  page      DrawingPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  evidence  Json
+  createdAt DateTime    @default(now())
+
+  @@index([pageId, createdAt])
+  @@map("site_checks")
 }

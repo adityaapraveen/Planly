@@ -11,6 +11,7 @@ import { ErrorState } from '../components/ui/ErrorState'
 import { EmptyState } from '../components/ui/EmptyState'
 import { DrawingCard } from '../components/features/DrawingCard'
 import { FileUpload } from '../components/features/FileUpload'
+import { SiteVerification } from '../components/features/SiteVerification'
 import { ScopeReview } from '../components/features/ScopeReview'
 import { Coordination } from "../components/features/Coordination"
 import { ContractorSimulator } from '../components/features/ContractorSimulator'
@@ -92,6 +93,8 @@ export function ProjectDetail() {
           </Button>
         </div>
       </div>
+
+      <SiteVerification key={'site-'+projectId} projectId={projectId} drawings={drawings} />
 
       <ScopeReview key={"scope-"+projectId} projectId={projectId} name={project?.name} />
 

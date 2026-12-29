@@ -192,7 +192,28 @@ try {
   assert.equal(comparison.data.total,2)
   assert.equal(comparison.data.rows[0].delta,100)
   console.log('Coordination isolation, current revisions and evidence passed')
+  const siteUrl = id => origin+'/api/projects/'+id+'/site-checks'
+  const saveSite = body => fetch(siteUrl(project.id),{method:'POST',headers,body:JSON.stringify(body)})
+  const evidence = {sheet:"A101",revision:null,pageId:currentPage.id,date:'2025-01-01',reference:'East wall',confirmed:true,approval:'Issued A',
+    digest:'b'.repeat(64),width:1000,height:600,threshold:10,
+    pairs:[[0,0],[1,0],[1,1],[0,1],[.2,.3],[.75,.8],[.5,.5]].map((drawing,i)=>({
+      drawing,photo:i===6?[.55,.5]:drawing
+    }))}
+  assert.equal((await fetch(siteUrl(peerProject.id),{headers})).status,404)
+  assert.equal((await saveSite({...evidence,confirmed:false})).status,400)
+  assert.equal((await saveSite({...evidence,pageId:page.id})).status,409)
+  assert.equal((await saveSite({...evidence,pageId:randomUUID()})).status,404)
+  assert.equal((await saveSite({...evidence,revision:"other"})).status,409)
+  const savedSite=await saveSite(evidence)
+  assert.equal(savedSite.status,201)
+  assert.equal((await savedSite.json()).data.check.evidence.findings[0].status,'Possible deviation')
+  const history=async()=> (await (await fetch(siteUrl(project.id),{headers})).json()).data.checks
+  assert.equal((await history())[0].stale,false)
+  await prisma.sheet.updateMany({where:{pageId:currentPage.id},data:{revision:'B'}})
+  assert.equal((await history())[0].stale,true)
+  console.log('Site check ownership, revision changes, geometry and history passed')
   await prisma.project.delete({ where: { id: project.id } })
+  assert.equal(await prisma.siteCheck.count(),0)
   assert.equal(await prisma.projectScope.count(),0)
   assert.equal(await prisma.contractorReview.count({where:{projectId:project.id}}),0)
   console.log('Contractor review ownership, citations, versioned drafts and stale evidence checks passed')

@@ -1,3 +1,4 @@
+import { siteChecks } from '../services/site-check.service.js'
 import { projectScope } from '../services/project-scope.service.js'
 import { projectCoordination } from '../services/coordination.service.js'
 import { knowledgeRouter } from './knowledge.routes.js'
@@ -87,3 +88,10 @@ const scopeHandler = asyncHandler(async (req,res) => {
   res.set('Cache-Control','private, no-store').json({success:true,data})
 })
 projectRouter.route('/:projectId/scope').get(scopeHandler).put(scopeHandler)
+
+const siteHandler = asyncHandler(async (req,res) => {
+  const save=req.method==='POST'
+  const data=await siteChecks(req.user.id,z.string().uuid().parse(req.params.projectId),save ? req.body ?? {} : undefined)
+  res.set('Cache-Control','private, no-store').status(save ? 201 : 200).json({success:true,data})
+})
+projectRouter.route('/:projectId/site-checks').get(siteHandler).post(questionRateLimit,siteHandler)
