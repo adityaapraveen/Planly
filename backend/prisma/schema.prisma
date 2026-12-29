@@ -53,6 +53,7 @@ model Project {
 
   drawings       Drawing[]
   questions      ProjectQuestion[]
+  contractorReviews ContractorReview[]
   checkSettings  ProjectCheckSetting[]
   evidenceChunks ProjectEvidenceChunk[]
 
@@ -60,6 +61,18 @@ model Project {
   updatedAt DateTime @updatedAt
 
   @@map("projects")
+}
+
+model ContractorReview {
+  id          String   @id @default(uuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sourceHash  String
+  report      Json
+  createdAt   DateTime @default(now())
+
+  @@index([projectId, createdAt])
+  @@map("contractor_reviews")
 }
 
 model ProjectQuestion {

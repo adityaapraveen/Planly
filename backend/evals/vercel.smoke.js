@@ -42,7 +42,8 @@ try {
   })
   assert.equal(signup.status, 201)
   assert.match(signup.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Lax/i)
-  const userId = (await signup.json()).data.user.id
+  const {user,accessToken} = (await signup.json()).data
+  const userId = user.id
   const project = await prisma.project.create({ data: { userId, name: 'Test' } })
   const buffer = Buffer.from(
     '%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources <<>> >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF',
@@ -59,7 +60,64 @@ try {
   const image = await get(createSignedAssetUrl({ drawingId: drawing.id, assetType: 'page', pageNumber: 1 }))
   assert.equal(image.headers.get('content-type'), 'image/jpeg')
   assert.equal((await get('/api/assets/drawings/' + drawing.id + '/file')).status, 403)
+  const {contractorReview} = await import('../src/services/contractor-review.service.js')
+  const endpoint = origin + '/api/projects/' + project.id + '/contractor-review'
+  const headers = {'Content-Type':'application/json',Authorization:'Bearer '+accessToken}
+  const patch = body => fetch(endpoint,{method:'PATCH',headers,body:JSON.stringify(body)})
+  assert.equal((await get('/api/projects/'+project.id+'/contractor-review')).status,401)
+  assert.equal((await fetch(endpoint,{method:'POST',headers,body:'{}'})).status,422)
+  await prisma.drawing.update({where:{id:drawing.id},data:{status:'COMPLETED'}})
+  await prisma.drawingPage.update({where:{id:page.id},data:{nativeText:'Finish to be confirmed',nativeExtractionStatus:'AVAILABLE'}})
+  const options = {userId,projectId:project.id,run:true}
+  await assert.rejects(contractorReview({...options,userId:randomUUID()}),/Project not found/)
+  const {openrouterProvider} = await import('../src/services/ai/providers/openrouter.provider.js')
+  const originalGenerate = openrouterProvider.generateText
+  let review
+  try {
+    openrouterProvider.generateText = async ({userPrompt}) => {
+      assert.match(userPrompt,/Finish to be confirmed/)
+      return JSON.stringify({items:[{
+        status:'AMBIGUOUS',question:'Which finish should be priced?',reason:'The finish is pending.',
+        citations:[{source:'S1',quote:'Finish to be confirmed'}]
+      }]})
+    }
+    const generated = await fetch(endpoint,{method:'POST',headers,body:'{}'})
+    assert.equal(generated.status,201)
+    review = (await generated.json()).data.review
+    assert.equal(review.report.mode,'AI')
+  } finally {
+    openrouterProvider.generateText = originalGenerate
+  }
+  assert.equal(review.report.items[0].citations[0].drawingId,drawing.id)
+  const latest = async()=> (await (await fetch(endpoint,{headers})).json()).data
+  assert.equal((await latest()).review.id,review.id)
+  const edit = {id:review.id,version:1,drafts:['Please confirm the required finish.']}
+  assert.equal((await patch({...edit,items:[]})).status,400)
+  assert.equal((await patch(edit)).status,200)
+  assert.equal((await patch(edit)).status,409)
+  assert.deepEqual((await latest()).review.report.drafts,edit.drafts)
+  await prisma.drawingPage.update({where:{id:page.id},data:{nativeText:'Finish confirmed'}})
+  assert.equal((await latest()).stale,true)
+  assert.equal((await patch({...edit,version:2})).status,409)
+  const replacement = await prisma.drawing.create({data:{
+    projectId:project.id,revisionOfId:drawing.id,fileName:'revision.pdf',filePath:'fixture',
+    mimeType:'application/pdf',size:1,status:'COMPLETED',
+    pages:{create:{pageNumber:1,imageName:'p1',imagePath:'fixture',nativeText:'Revised finish schedule',nativeExtractionStatus:'AVAILABLE'}}
+  }})
+  let seen
+  try {
+    openrouterProvider.generateText = async ({userPrompt}) => {
+      seen = userPrompt
+      await prisma.drawingPage.updateMany({where:{drawingId:replacement.id},data:{nativeText:'Another finish schedule'}})
+      return '{"items":[]}'
+    }
+    assert.equal((await fetch(endpoint,{method:'POST',headers,body:'{}'})).status,409)
+    assert.match(seen,/Revised finish schedule/)
+    assert.doesNotMatch(seen,/Finish confirmed/)
+  } finally { openrouterProvider.generateText = originalGenerate }
   await prisma.project.delete({ where: { id: project.id } })
+  assert.equal(await prisma.contractorReview.count({where:{projectId:project.id}}),0)
+  console.log('Contractor review ownership, citations, versioned drafts and stale evidence checks passed')
   assert.equal(await prisma.drawingAsset.count(), 0)
   console.log('Vercel account, migrations, private PDF storage, rendering and deletion passed')
 } finally {

@@ -11,6 +11,7 @@ import { ErrorState } from '../components/ui/ErrorState'
 import { EmptyState } from '../components/ui/EmptyState'
 import { DrawingCard } from '../components/features/DrawingCard'
 import { FileUpload } from '../components/features/FileUpload'
+import { ContractorSimulator } from '../components/features/ContractorSimulator'
 import { ProjectIntelligence } from '../components/features/ProjectIntelligence'
 import './ProjectDetail.css'
 
@@ -90,6 +91,9 @@ export function ProjectDetail() {
         </div>
       </div>
 
+      {!drawingsLoading && (
+        <ContractorSimulator key={projectId} projectId={projectId} ready={drawings.some(d => d.status === 'COMPLETED')} />
+      )}
       <ProjectIntelligence projectId={projectId} />
 
       <div className="project-detail-section">

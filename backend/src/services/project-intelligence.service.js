@@ -23,7 +23,7 @@ export const tokenizeEvidenceQuery = (query) => [...new Set(
         .match(/[\p{L}\p{N}_-]+/gu) || []
 )].filter((token) => token.length >= 2 && !STOP_WORDS.has(token)).slice(0, 10)
 
-const verifyProject = async ({ userId, projectId }) => {
+export const verifyProject = async ({ userId, projectId }) => {
     const project = await prisma.project.findFirst({
         where: { id: projectId, userId },
         select: { id: true, name: true }
@@ -62,17 +62,15 @@ export const searchProjectEvidence = async ({
     }
 }
 
-const assertWithinQuestionLimit = async (userId) => {
+export const assertWithinQuestionLimit = async (userId) => {
     const startOfToday = new Date()
     startOfToday.setUTCHours(0, 0, 0, 0)
-    const count = await prisma.projectQuestion.count({
-        where: {
-            createdAt: { gte: startOfToday },
-            project: { userId }
-        }
-    })
-
-    if (count >= config.AI_QUESTION_DAILY_LIMIT) {
+    const where = { createdAt: { gte: startOfToday }, project: { userId } }
+    const [questions, reviews] = await Promise.all([
+        prisma.projectQuestion.count({ where }),
+        prisma.contractorReview.count({ where })
+    ])
+    if (questions + reviews >= config.AI_QUESTION_DAILY_LIMIT) {
         throw new AppError(
             `Daily question limit of ${config.AI_QUESTION_DAILY_LIMIT} reached`,
             429

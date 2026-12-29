@@ -924,6 +924,12 @@ Checks use the room schedule rounded to 0.01 m² and exclude corridors. Fixed fo
 
 ### Project decisions and drawing coordination
 
+**AI contractor simulator · December 29, 2026.** Open a project with completed drawings and choose Simulate contractor review. The simulator considers up to 24 pages, newest completed drawings first, excluding drawings with a completed successor. It uses bounded PDF or OCR excerpts, sheet references and open or acknowledged findings from the latest completed analysis per review mode. Each saved run uses one project question from the daily quota.
+
+Review missing, ambiguous and conflicting items against their linked drawing pages. Likely answers appear separately. Citations must quote supplied text and conflicting items need two distinct drawing excerpts. Exact substring and number checks do not establish semantic correctness. Missing means absent from the reviewed excerpts. The simulator does not inspect the full drawing geometry or certify completeness. If the model fails, only explicit metric door width conflicts on the same page are checked.
+
+Edit and save unresolved questions or download them with their sources for human review. No RFI is sent. The workspace shows the latest review. Download drafts before a new run. Changed evidence invalidates the displayed review on reload, and a version check prevents saving over another edit.
+
 **Revision verification · December 29, 2026.** Plan Studio checks final room depths, locks, swaps, adjacency, front or rear placement and conversions. Relative depth targets start from the saved plan and accumulate per room. The preview identifies other rooms affected and flags a previously cleared review note if it returns on the same branch. Reopen a saved edit to read its report.
 
 The browser and API both block measurable misses. When the original request uses supported commands, the verifier also checks the translated layout against that request. Free-form wording that cannot be independently parsed remains unverified and requires human review. This scope covers Plan Studio edits. External drawing comparisons and professional sign-off remain separate.

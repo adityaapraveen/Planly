@@ -1,0 +1,53 @@
+.contractor {
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+.contractor .project-intelligence-title {
+  align-items: center;
+}
+.rfi-report, .rfi-card, .rfi-card label {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.rfi-report {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rfi-card {
+  padding: 16px;
+  border: 1px solid var(--neutral-200);
+  border-radius: var(--radius-lg);
+  background: rgba(255,255,255,.76);
+}
+.rfi-card strong {
+  color: var(--primary-700);
+}
+.rfi-card textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--neutral-300);
+  border-radius: var(--radius-md);
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+}
+.rfi-card a {
+  border-left: 3px solid var(--primary-200);
+  padding-left: 10px;
+  color: var(--primary-700);
+}
+.rfi-card q {
+  display: block;
+  color: var(--neutral-700);
+  white-space: pre-wrap;
+}
+.rfi-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.contractor [role='alert'] {
+  color: #923809;
+}

@@ -64,3 +64,7 @@ export async function updateProjectCheck(projectId, checkKey, changes) {
     body: changes,
   })
 }
+
+export function contractorReview(projectId, method = 'GET', body) {
+  return apiFetch('/api/projects/' + projectId + '/contractor-review', { method, body })
+}

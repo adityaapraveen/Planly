@@ -1,3 +1,6 @@
+import { z } from 'zod'
+import { contractorReview, saveContractorDrafts } from '../services/contractor-review.service.js'
+import { asyncHandler } from '../middlewares/asyncHandler.js'
 import express from 'express'
 import { requireAuth } from '../middlewares/requireAuth.js'
 
@@ -45,3 +48,26 @@ projectRouter
   .post(questionRateLimit, askProjectQuestionController)
 projectRouter.get('/:projectId/checks', getProjectChecksController)
 projectRouter.patch('/:projectId/checks/:checkKey', updateProjectCheckController)
+
+const simulateContractor = asyncHandler(async (req,res) => {
+  const run = req.method === 'POST'
+  if (run) z.object({}).strict().parse(req.body ?? {})
+  const data = await contractorReview({
+    userId:req.user.id, projectId:z.string().uuid().parse(req.params.projectId), run
+  })
+  res.status(run ? 201 : 200).json({success:true,data})
+})
+projectRouter.route('/:projectId/contractor-review')
+  .get(simulateContractor)
+  .post(questionRateLimit,simulateContractor)
+
+projectRouter.patch('/:projectId/contractor-review', asyncHandler(async (req,res) => {
+  const input = z.object({
+    id:z.string().uuid(), version:z.number().int().positive(),
+    drafts:z.array(z.string().trim().min(1).max(1200)).min(1).max(12)
+  }).strict().parse(req.body)
+  const data = await saveContractorDrafts({
+    userId:req.user.id, projectId:z.string().uuid().parse(req.params.projectId), ...input
+  })
+  res.json({success:true,data})
+}))
