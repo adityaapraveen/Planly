@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util'
+import { loadImage } from '@napi-rs/canvas'
+import { readAsset } from './local-storage.service.js'
 import { z } from 'zod'
 import { assessSite } from '../../../shared/site-check.mjs'
 import { prisma } from '../config/prisma.js'
@@ -7,11 +10,14 @@ import { verifyProject } from './project-intelligence.service.js'
 const fraction = z.number().min(0).max(1)
 const point = z.tuple([fraction,fraction])
 const dimension = z.number().int().positive().max(50000)
+const length = z.number().positive().max(1e6)
 const input = z.object({
   sheet:z.string().nullable(), revision:z.string().nullable(),
   pageId:z.string().uuid(), date:z.string().date(), approval:z.string().trim().min(1).max(200),
   confirmed:z.literal(true), reference:z.string().trim().min(1).max(200),
   digest:z.string().regex(/^[a-f0-9]{64}$/), width:dimension, height:dimension,
+  requestId:z.string().uuid().optional(),
+  calibration:z.object({a12:length,a14:length}).strict().optional(),
   threshold:z.number().min(1).max(500),
   pairs:z.array(z.object({drawing:point,photo:point}).strict()).min(7).max(26)
 }).strict()
@@ -34,10 +40,10 @@ export async function siteChecks(userId,projectId,body) {
         (page.sheet?.sheetNumber ?? null)!==evidence.sheet || (page.sheet?.revision ?? null)!==evidence.revision
     }))}
   }
-  const data=input.parse(body)
+  const {requestId,...data}=input.parse(body)
   if (data.date>new Date(Date.now()+14*3600000).toISOString().slice(0,10))
     throw new AppError('The capture date cannot be in the future.',400)
-  const page=await prisma.drawingPage.findFirst({where:{id:data.pageId,drawing},select:source})
+  const page=await prisma.drawingPage.findFirst({where:{id:data.pageId,drawing},select:{...source,imagePath:true}})
   if (!page) throw new AppError('Drawing page not found',404)
   if (page.drawing.status!=='COMPLETED' || page.drawing.revisions.length)
     throw new AppError('Check the latest completed revision before saving.',409)
@@ -46,9 +52,18 @@ export async function siteChecks(userId,projectId,body) {
   let result
   try { result=assessSite(data) }
   catch (error) { throw new AppError(error.message,400) }
-  const evidence={...data,version:1,drawingId:page.drawing.id,fileName:page.drawing.fileName,
+  const image=await loadImage(await readAsset(page.imagePath))
+  if (image.width!==data.width || image.height!==data.height)
+    throw new AppError('Drawing dimensions differ from the stored page. Reload the drawing before saving.',409)
+  const evidence={...data,version:2,unit:result.unit,scale:result.scale,uncertain:result.uncertain,drawingId:page.drawing.id,fileName:page.drawing.fileName,
     pageNumber:page.pageNumber,sheet:page.sheet?.sheetNumber ?? null,revision:page.sheet?.revision ?? null,
     residual:result.residual,findings:result.findings}
-  const saved=await prisma.siteCheck.create({data:{pageId:data.pageId,evidence}})
+  // The primary key arbitrates concurrent retries. Never return another
+  // project's evidence when a client submits a previously used ID.
+  const id=requestId ?? crypto.randomUUID()
+  await prisma.siteCheck.createMany({data:[{id,pageId:data.pageId,evidence}],skipDuplicates:true})
+  const saved=await prisma.siteCheck.findFirst({where:{id,pageId:data.pageId,page:{drawing}}})
+  if (!saved || !isDeepStrictEqual(saved.evidence,evidence))
+    throw new AppError('This save ID was already used. Reopen the site check to review the original.',409)
   return {check:{id:saved.id,createdAt:saved.createdAt,evidence,stale:false}}
 }

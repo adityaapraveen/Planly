@@ -40,7 +40,27 @@ function fit(from,to) {
   return h
 }
 
-export function assessSite({pairs,width,height,threshold}) {
+// Two independent drawing spans guard against a wrong unit or stretched sheet.
+// These thresholds are screening heuristics, not construction tolerances.
+export function drawingScale(pairs,width,height,calibration) {
+  const {a12,a14}=calibration
+  if (![a12,a14].every(n=>Number.isFinite(n) && n>0 && n<=1e6))
+    throw Error('Enter both known lengths in millimetres (up to 1,000,000 mm).')
+  const [a,b,,d]=pairs.map(p=>p.drawing)
+  const span=p=>Math.hypot((a[0]-p[0])*width,(a[1]-p[1])*height)
+  const x=span(b),y=span(d)
+  if (Math.min(x,y)<100) throw Error('Use drawing spans at least 100 pixels long for calibration.')
+  if (Math.abs(cross(a,b,d))*width*height/(x*y)<0.5)
+    throw Error('Use two dimensions at least 30° apart for calibration.')
+  const first=a12/x, second=a14/y
+  const mmPerPixel=(first+second)/2
+  const relativeGap=Math.abs(first-second)/mmPerPixel
+  if (relativeGap>0.02+1e-12)
+    throw Error('Scales differ by '+(relativeGap*100).toFixed(2)+'%. Check units, corner order and drawing distortion. Maximum difference is 2%.')
+  return {mmPerPixel,relativeGap}
+}
+
+export function assessSite({pairs,width,height,threshold,calibration}) {
   if (pairs.length<4) return null
   const drawing=pairs.slice(0,4).map(p=>p.drawing)
   const photo=pairs.slice(0,4).map(p=>p.photo)
@@ -61,12 +81,19 @@ export function assessSite({pairs,width,height,threshold}) {
     const mapped=project(forward,p)
     return {mapped,offset:Math.hypot((mapped[0]-d[0])*width,(mapped[1]-d[1])*height)}
   })
-  const residual=checks.length>=2 ? Math.max(checks[0].offset,checks[1].offset) : null
-  const uncertain=residual===null || residual>=threshold
-  const findings=checks.slice(2).map(({mapped,offset})=>({
-    mapped,offset,status:uncertain ? 'Field verification required'
-      : offset>threshold+residual ? 'Possible deviation'
-      : offset+residual>=threshold ? 'Field verification required' : 'Below review threshold'
-  }))
-  return {forward,residual,uncertain,findings}
+  const scale=calibration ? drawingScale(pairs,width,height,calibration) : null
+  const factor=scale?.mmPerPixel ?? 1
+  const residual=checks.length>=2 ? Math.max(checks[0].offset,checks[1].offset)*factor : null
+  // Keep a minimum one-rendered-pixel margin for calibrated estimates even
+  // with perfect control points. Scale disagreement widens it with distance.
+  const margin=pixels=>residual+(scale ? factor*(1+pixels*scale.relativeGap/2) : 0)
+  const uncertain=residual===null || margin(0)>=threshold
+  const findings=checks.slice(2).map(({mapped,offset:pixels})=>{
+    const offset=pixels*factor
+    const allowance=margin(pixels)
+    return {mapped,offset,allowance,status:uncertain ? 'Field verification required'
+      : offset>threshold+allowance ? 'Possible deviation'
+      : offset+allowance>=threshold ? 'Field verification required' : 'Below review threshold'}
+  })
+  return {forward,residual,uncertain,findings,scale,unit:scale?'mm':'px'}
 }

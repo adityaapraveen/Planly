@@ -77,6 +77,14 @@ export function scopeRegister(projectId, body) {
   return apiFetch('/api/projects/' + projectId + '/scope', {method:body ? 'PUT' : 'GET', body})
 }
 
-export function siteChecks(projectId, body) {
-  return apiFetch('/api/projects/' + projectId + '/site-checks', {method:body ? 'POST' : 'GET', body})
+export async function siteChecks(projectId, body) {
+  const send = () => apiFetch('/api/projects/' + projectId + '/site-checks', {method:body ? 'POST' : 'GET', body})
+  try {
+    return await send()
+  } catch (error) {
+    // One retry only for a keyed write with a lost response or transient gateway error.
+    if (!body?.requestId || !(error instanceof TypeError || [502,503,504].includes(error.status))) throw error
+    await new Promise(resolve=>setTimeout(resolve,600))
+    return send()
+  }
 }

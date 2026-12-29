@@ -21,3 +21,5 @@
 .site-findings, .site-history details { padding:12px; background:#edf5ff; border-radius:14px; margin:10px 0; }
 .site-history summary { cursor:pointer; }
 @media(max-width:700px) { .site-views { grid-template-columns:minmax(0,1fr); } }
+.site-fields .site-calibration { grid-column:1/-1; margin:0; color:var(--neutral-600); }
+.site-check .site-scale { font-weight:600; color:var(--primary-700); }

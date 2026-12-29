@@ -1,0 +1,42 @@
+name: Planly verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:fixture@127.0.0.1:5432/postgres
+      AI_PROVIDER: openrouter
+      OPENROUTER_API_KEY: fixture
+      OPENROUTER_MODEL: fixture:free
+      JWT_ACCESS_SECRET: local-test-only-access-signing-key-0000
+      JWT_REFRESH_SECRET: local-test-only-refresh-signing-key-0000
+      ASSET_SIGNING_SECRET: local-test-only-assets-signing-key-0000
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm --prefix backend ci && npm --prefix client ci
+      - run: cd backend && node_modules/.bin/prisma generate --config prisma.build.config.ts
+      - run: npm --prefix backend test && node --test client/test/*.test.js
+      - run: cd backend && node evals/vercel.smoke.js
+      - run: npm --prefix client run lint && npm --prefix client run build
+        env:
+          NODE_ENV: production
+          VITE_BACKEND_AVAILABLE: 'true'
+          VITE_VERCEL_HOSTED: 'true'
+          VITE_API_URL: ''

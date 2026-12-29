@@ -8,7 +8,6 @@ import './SiteVerification.css'
 
 const api = (import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:3000')).replace(/\/$/,'')
 const percent = ([x,y]) => ({left:x*100+'%',top:y*100+'%'})
-const px = n => n.toFixed(2)+' px'
 const tag = i => i<4 ? 'A'+(i+1) : i<6 ? 'C'+(i-3) : 'P'+(i-5)
 
 function Overlay({photo,pairs,h,opacity}) {
@@ -31,18 +30,25 @@ function Overlay({photo,pairs,h,opacity}) {
   </div>
 }
 
+function ScaleReadout({scale}) {
+  return <p className="site-scale">Estimated scale · {scale.mmPerPixel.toFixed(3)} mm/px · {(scale.relativeGap*100).toFixed(2)}% difference between references</p>
+}
+
 function Findings({result}) {
+  const format=n=>n.toFixed(2)+' '+(result.unit ?? 'px')
   return <div className="site-findings">
-    <p>Worst independent checkpoint error · {px(result.residual)}</p>
-    {result.uncertain && <p role="alert">Alignment error meets or exceeds your threshold. Retake the view or check on site.</p>}
-    {result.findings.map((f,i)=><p key={i}><strong>P{i+1} · {f.status}</strong> · {px(f.offset)} offset</p>)}
-    <p>Offsets use rendered drawing pixels. Check measurements on site. The two checkpoint errors provide a screening estimate, with no guarantee elsewhere.</p>
+    {result.scale && <ScaleReadout scale={result.scale}/>}
+    <p>Worst independent checkpoint error · {format(result.residual)}</p>
+    {result.uncertain && <p role="alert">Alignment uncertainty meets or exceeds your threshold. Retake the view or check on site.</p>}
+    {result.findings.map((f,i)=><p key={i}><strong>P{i+1} · {f.status}</strong> · {format(f.offset)} offset
+      {f.allowance!=null && ' · '+format(f.allowance)+' review margin'}</p>)}
+    <p>{result.scale ? 'Estimates use your two dimensions. The review margin includes checkpoint error, one drawing pixel and scale disagreement.' : 'Offsets use rendered drawing pixels.'} Verify on site. These screening margins are not guaranteed error bounds.</p>
   </div>
 }
 
 function exportCheck(check) {
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({...check,units:'drawing pixels',coordinates:'fractions from top left',notice:'Verify in field before acting.'},null,2)],{type:'application/json'}))
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({...check,units:check.evidence.unit ?? 'drawing pixels',coordinates:'fractions from top left',notice:'Verify in field before acting.'},null,2)],{type:'application/json'}))
   a.download='site-check-'+check.evidence.date+'.json'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
@@ -56,6 +62,9 @@ function Comparison({page,drawing,saved,onSave,setDirty}) {
   const [photo,setPhoto]=useState(null)
   const [opacity,setOpacity]=useState(.4)
   const [threshold,setThreshold]=useState(initial?.threshold ?? 10)
+  const [metric,setMetric]=useState(!!initial?.calibration)
+  const [lengths,setLengths]=useState(initial?.calibration ?? {a12:'',a14:''})
+  const request=useRef(null)
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const [imageError,setImageError]=useState(false)
@@ -63,6 +72,7 @@ function Comparison({page,drawing,saved,onSave,setDirty}) {
   const [today]=useState(()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10))
   useEffect(()=>()=>{if(photo) URL.revokeObjectURL(photo.url)},[photo])
   const geometry={pairs,...size,threshold:Number(threshold)}
+  if (metric) geometry.calibration={a12:Number(lengths.a12),a14:Number(lengths.a14)}
   let result,warning
   if (size) {
     try { result=assessSite(geometry) }
@@ -108,9 +118,12 @@ function Comparison({page,drawing,saved,onSave,setDirty}) {
     setBusy(true)
     setError('')
     try {
-      await onSave({...geometry,pageId:page.id,sheet:sheet?.sheetNumber ?? null,revision:sheet?.revision ?? null,
+      const body={...geometry,pageId:page.id,sheet:sheet?.sheetNumber ?? null,revision:sheet?.revision ?? null,
         digest:photo.digest,reference:form.get('reference'),
-        approval:form.get('approval'),date:form.get('date'),confirmed:form.has('confirmed')})
+        approval:form.get('approval'),date:form.get('date'),confirmed:form.has('confirmed')}
+      const payload=JSON.stringify(body)
+      if (request.current?.payload!==payload) request.current={payload,id:crypto.randomUUID()}
+      await onSave({...body,requestId:request.current.id})
       setDirty(false)
       setDone(true)
     } catch(err) {setError(err.message)}
@@ -126,14 +139,29 @@ function Comparison({page,drawing,saved,onSave,setDirty}) {
       <label>Capture date<input type="date" name="date" max={today} required /></label>
       <label>Location and photo reference<input name="reference" placeholder="East façade · IMG 42" maxLength={200} required /></label>
       <label>Approval reference<input name="approval" placeholder="Issue record and revision" maxLength={200} required /></label>
-      <label>Review threshold (px)<input type="number" min="1" max="500" step="any" required value={threshold} onChange={e=>setThreshold(e.target.value)} /></label>
+      <label>Measurement units<select value={metric?'mm':'px'} onChange={e=>{
+        setMetric(e.target.value==='mm')
+        setThreshold('')
+      }}>
+        <option value="px">Drawing pixels</option>
+        <option value="mm">Estimated millimetres</option>
+      </select></label>
+      {metric && <>
+        <p className="site-calibration">Enter two known, dimensioned lengths on the same flat drawing view. Start both at A1, using adjacent corners A2 and A4. Use spans at least 100 drawing pixels long, at least 30° apart. Planly checks that the scales agree within 2%. Both lengths can still share a unit error.</p>
+        {['a12','a14'].map(key=><label key={key}>A1 to A{key[2]} (mm)
+          <input required type="number" min="0.001" max="1000000" step="any" value={lengths[key]}
+            onChange={e=>setLengths({...lengths,[key]:e.target.value})}/>
+        </label>)}
+      </>}
+      <label>Review threshold ({metric?'mm':'px'})<input type="number" min="1" max="500" step="any" required value={threshold} onChange={e=>setThreshold(e.target.value)} /></label>
       <label><input type="checkbox" name="confirmed" required /> I confirmed this is the applicable approved drawing.</label>
     </fieldset>}
     {photo && !saved && <p>Use one flat surface. Pair four fixed corners in perimeter order (A1–A4), then two other stationary landmarks (C1–C2) spaced apart inside it. Finally pair each feature to inspect (P1–P20). Use the same locations in both views.</p>}
     {photo && !locked && <div className="site-actions">
-      <strong aria-live="polite">{warning?'Undo the last pair':pairs.length===26?'Point limit reached':tag(pairs.length)+' · Select on '+(pending?'photo':'drawing')}</strong>
+      <strong aria-live="polite">{warning?'Check references or undo the last pair':pairs.length===26?'Point limit reached':tag(pairs.length)+' · Select on '+(pending?'photo':'drawing')}</strong>
       <Button type="button" variant="secondary" disabled={!pending&&!pairs.length} onClick={()=>pending?setPending(null):setPairs(pairs.slice(0,-1))}>Undo</Button>
     </div>}
+    {result?.scale && result.residual==null && <ScaleReadout scale={result.scale}/>}
     {warning && <p role="alert">{warning}</p>}
     {result && photo && <label>Photo overlay · {Math.round(opacity*100)}% <input type="range" min="0" max="1" step=".05" value={opacity} onChange={e=>setOpacity(Number(e.target.value))}/></label>}
     <div className="site-views">
@@ -213,7 +241,8 @@ export function SiteVerification({projectId,drawings}) {
     </div>
     {error && <p role="alert">{error}</p>}
     {page && <>
-      {saved && <p>{saved.evidence.reference} · {saved.evidence.date} · {saved.evidence.approval} · {saved.evidence.threshold} px threshold</p>}
+      {saved?.evidence.calibration && <p>A1 to A2 · {saved.evidence.calibration.a12} mm · A1 to A4 · {saved.evidence.calibration.a14} mm</p>}
+      {saved && <p>{saved.evidence.reference} · {saved.evidence.date} · {saved.evidence.approval} · {saved.evidence.threshold} {saved.evidence.unit ?? "px"} threshold</p>}
       <Comparison setDirty={setDirty} key={pageId} page={page} drawing={drawing} saved={saved} onSave={save}/>
       {!saved && <p>Save before switching pages or leaving. Unsaved points will be cleared.</p>}
     </>}
@@ -223,8 +252,8 @@ export function SiteVerification({projectId,drawings}) {
         const e=check.evidence
         return <details key={check.id}>
           <summary>{e.date} · {e.reference} · {e.fileName} p. {e.pageNumber} {check.stale && '· Recheck revision'}</summary>
-          <p>{e.sheet} {e.revision} · {e.approval} · {e.threshold} px threshold</p>
-          <Findings result={{...e,uncertain:e.residual>=e.threshold}}/>
+          <p>{e.sheet} {e.revision} · {e.approval} · {e.threshold} {e.unit ?? "px"} threshold</p>
+          <Findings result={{...e,uncertain:e.uncertain ?? (e.residual>=e.threshold)}}/>
           <div className="site-actions">
             {!check.stale && <Button disabled={busy} onClick={()=>load(e.drawingId,check)}>Replay comparison</Button>}
             <Button variant="secondary" onClick={()=>exportCheck(check)}>Export evidence</Button>

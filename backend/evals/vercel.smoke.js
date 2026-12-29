@@ -194,8 +194,9 @@ try {
   console.log('Coordination isolation, current revisions and evidence passed')
   const siteUrl = id => origin+'/api/projects/'+id+'/site-checks'
   const saveSite = body => fetch(siteUrl(project.id),{method:'POST',headers,body:JSON.stringify(body)})
-  const evidence = {sheet:"A101",revision:null,pageId:currentPage.id,date:'2025-01-01',reference:'East wall',confirmed:true,approval:'Issued A',
-    digest:'b'.repeat(64),width:1000,height:600,threshold:10,
+  await prisma.drawingPage.update({where:{id:currentPage.id},data:{imagePath:page.imagePath}})
+  const evidence = {requestId:randomUUID(),calibration:{a12:9000,a14:9000},sheet:"A101",revision:null,pageId:currentPage.id,date:'2025-01-01',reference:'East wall',confirmed:true,approval:'Issued A',
+    digest:'b'.repeat(64),width:1800,height:1800,threshold:10,
     pairs:[[0,0],[1,0],[1,1],[0,1],[.2,.3],[.75,.8],[.5,.5]].map((drawing,i)=>({
       drawing,photo:i===6?[.55,.5]:drawing
     }))}
@@ -204,11 +205,20 @@ try {
   assert.equal((await saveSite({...evidence,pageId:page.id})).status,409)
   assert.equal((await saveSite({...evidence,pageId:randomUUID()})).status,404)
   assert.equal((await saveSite({...evidence,revision:"other"})).status,409)
-  const savedSite=await saveSite(evidence)
+  assert.equal((await saveSite({...evidence,calibration:undefined,width:1600})).status,409)
+  assert.equal((await saveSite({...evidence,calibration:{a12:9000,a14:6000}})).status,400)
+  const [savedSite,retry]=await Promise.all([saveSite(evidence),saveSite(evidence)])
+  assert.equal(retry.status,201)
+  assert.equal((await saveSite({...evidence,reference:'Changed'})).status,409)
   assert.equal(savedSite.status,201)
   assert.equal((await savedSite.json()).data.check.evidence.findings[0].status,'Possible deviation')
   const history=async()=> (await (await fetch(siteUrl(project.id),{headers})).json()).data.checks
-  assert.equal((await history())[0].stale,false)
+  const records=await history()
+  assert.equal(records.length,1)
+  assert.equal(records[0].id,evidence.requestId)
+  assert.equal(records[0].evidence.unit,'mm')
+  assert.ok(Math.abs(records[0].evidence.findings[0].offset-450)<0.001)
+  assert.equal(records[0].stale,false)
   await prisma.sheet.updateMany({where:{pageId:currentPage.id},data:{revision:'B'}})
   assert.equal((await history())[0].stale,true)
   console.log('Site check ownership, revision changes, geometry and history passed')
