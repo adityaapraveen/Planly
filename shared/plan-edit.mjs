@@ -37,6 +37,8 @@ function resolve(plan, name, focus) {
     .replace(/^(master|primary) bedroom$/, 'bedroom 1').replace(/^(living|dining) room$/, '$1').replace(/^study$/, 'office')
   const matches = plan.rooms.filter(r => r.name.toLowerCase() === key || r.id === key ||
     r.name.toLowerCase().startsWith(key + ' ') || plan.doors.some(d => d.roomId === r.id && d.id.toLowerCase() === key))
+  if (matches.length > 1) throw Error('Which room do you mean? Replace “' + name + '” with ' +
+    matches.map(r => r.name + ' (' + plan.doors.find(d => d.roomId === r.id)?.id + ')').join(' or ') + '.')
   if (matches.length !== 1) throw Error('Specify one room by name or door tag, e.g. Bedroom 1 or D02. Check “Edit examples” for supported phrases.')
   return matches[0]
 }
@@ -119,7 +121,9 @@ function command(plan, text, focus) {
     }
     return r.id
   }
-  const resize = text.replace(/^make (.+?) (larger|bigger|deeper|smaller|shorter)(.*)$/, (_,room,action,amount) =>
+  const resize = text
+    .replace(/^make it another (.+) (larger|bigger|deeper|smaller|shorter)$/, 'make it $2 by $1')
+    .replace(/^make (.+?) (larger|bigger|deeper|smaller|shorter)(.*)$/, (_,room,action,amount) =>
     (/smaller|shorter/.test(action) ? 'shrink ' : 'grow ') + room + amount)
   if ((m = resize.match(/^(grow|enlarge|expand|shrink|reduce|set) (.+?)(?: (?:by |to )?(\d*\.?\d+)\s*(m|cm|mm|ft|metres?|meters?|feet)(?: deep)?)?$/))) {
     const r = writable(find(m[2]))

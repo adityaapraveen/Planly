@@ -292,7 +292,7 @@ export function PlanStudio({ demo = false }) {
           ? 'ai'
           : 'local',
     )
-    setSelected(null)
+    setSelected(entry.result.focus ?? null)
     setFloorId('all')
     setActivePlanId(entry.id)
     setError('')
@@ -385,14 +385,15 @@ export function PlanStudio({ demo = false }) {
   const saveRevision = async (revision) => {
     setBusy(true)
     try {
-      const { edit, selection, scope } = revision
+      const { edit, selection, scope, conversation } = revision
+      const instruction = conversation.at(-1).instruction
       let record
       if (inAccount) {
         try {
           record = (
             await apiFetch('/api/plans/' + activePlanId + '/revisions', {
               method: 'POST',
-              body: { edit, selection, scope },
+              body: { edit, selection, scope, instruction },
             })
           ).data.record
           setAccountPlans((prev) => [record, ...prev.filter((r) => r.id !== record.id)])
@@ -417,6 +418,7 @@ export function PlanStudio({ demo = false }) {
       setPast((prev) => [...prev.slice(-29), snapshot])
       setFuture([])
       setResult(record.result)
+      setSelected(record.result.focus ?? null)
       setActivePlanId(record.id)
       setPending(null)
       setError('')
@@ -424,16 +426,38 @@ export function PlanStudio({ demo = false }) {
       setBusy(false)
     }
   }
-  const travel = (direction) => {
+  const previewHistory = async (direction) => {
+    let item = (direction < 0 ? past : future).at(-1)
+    if (!item && direction < 0 && result.parentId) {
+      const parent = history.find((record) => record.id === result.parentId)
+      if (parent) item = { result: parent.result, activePlanId: parent.id }
+      else if (!demo && isAuthenticated && /^[a-f0-9-]{36}$/i.test(result.parentId)) {
+        setAccountBusy(true)
+        try {
+          const { data } = await apiFetch('/api/plans/' + result.parentId)
+          item = { result: data.record.result, activePlanId: data.record.id }
+        } finally {
+          setAccountBusy(false)
+        }
+      }
+    }
+    if (!item?.result?.plan) throw new Error('No saved revision available in that direction.')
+    setPending({ direction, item, plan: item.result.plan, scope: floorId, selection: selected })
+    setFloorId('all')
+    setSelected(item.result.focus ?? null)
+  }
+  const travel = (direction, restored) => {
     const back = direction < 0,
       stack = back ? past : future
-    const item = stack.at(-1)
+    const item = restored ?? stack.at(-1)
     if (!item) return
     setPast(back ? past.slice(0, -1) : [...past, snapshot])
     setFuture(back ? [...future, snapshot] : future.slice(0, -1))
     setResult(item.result)
     setActivePlanId(item.activePlanId)
-    setSelected(null)
+    setPending(null)
+    setFloorId('all')
+    setSelected(item.result.focus ?? null)
     setError('')
   }
   const plan = result?.plan && selectPlanFloor(result.plan, floorId)
@@ -747,7 +771,7 @@ export function PlanStudio({ demo = false }) {
                     disabled={blocked}
                     onClick={() =>
                       download(
-                        JSON.stringify({ ...result, prompt: submitted }, null, 2),
+                        JSON.stringify({ ...result, conversation: undefined, prompt: submitted }, null, 2),
                         'planly-concept.json',
                         'application/json',
                       )
@@ -809,6 +833,7 @@ export function PlanStudio({ demo = false }) {
             past={past}
             future={future}
             travel={travel}
+            previewHistory={previewHistory}
             history={history}
             download={download}
             sample={result.sample}

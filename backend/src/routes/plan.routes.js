@@ -38,7 +38,7 @@ planRouter.post('/:id/interpret', questionRateLimit, asyncHandler(async (req,res
 }))
 
 planRouter.post('/:id/revisions', asyncHandler(async (req,res)=>{
-  const input = editSchema.parse(req.body)
+  const input = editSchema.extend({ instruction: z.string().trim().min(1).max(500).optional() }).parse(req.body)
   const parent = await revisionSource(req)
   // Replay the command on the stored plan. Browser coordinates are never trusted.
   const result = { ...revise(parent.result,input), parentId:parent.id }

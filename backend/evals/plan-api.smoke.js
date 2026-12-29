@@ -33,7 +33,18 @@ try {
   assert.equal((await request('/'+record.id+'/interpret', ids[1], edit)).status,404)
   const revision = await request('/'+record.id+'/revisions',ids[0],edit)
   assert.equal(revision.status,201)
-  const revised = (await revision.json()).data.record.result
+  const child = (await revision.json()).data.record
+  const revised = (await (await request('/'+child.id)).json()).data.record.result
+  assert.equal(revised.conversation[0].edit,'Lock Living')
+  const follow = await request('/'+child.id+'/revisions',ids[0],{
+    method:'POST', body:{edit:'unlock it',instruction:'Allow changes to it again'}
+  })
+  assert.equal(follow.status,201)
+  const updated = (await follow.json()).data.record.result
+  assert.equal(updated.conversation.length,2)
+  assert.equal(updated.conversation[1].instruction,'Allow changes to it again')
+  assert.equal(updated.plan.rooms[0].locked,false)
+  assert.equal((await request('/'+child.id,ids[1])).status,404)
   assert.equal(revised.parentId,record.id)
   assert.equal(revised.plan.rooms[0].locked,true)
   assert.ok(!(await (await request('/'+record.id)).json()).data.record.result.plan.rooms[0].locked)

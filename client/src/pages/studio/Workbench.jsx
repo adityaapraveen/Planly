@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { selectPlanFloor, drawPlan } from '../../../../shared/floor-plan.mjs'
 import { planQualityReport } from '../../../../shared/plan-quality.mjs'
-import { editPlan, balancePlan } from '../../../../shared/plan-edit.mjs'
+import { proposeRevision, historyDirection, checkInstruction } from '../../../../shared/plan-conversation.mjs'
 import Inspector from './Inspector'
 
 const ModelView = lazy(() => import('./ModelView'))
@@ -138,6 +138,7 @@ export default function Workbench({
   past,
   future,
   travel,
+  previewHistory,
   download,
   history,
   sample,
@@ -160,9 +161,16 @@ export default function Workbench({
     setError('')
     try {
       setThinking(true)
+      const direction = historyDirection(input)
+      if (direction) {
+        await previewHistory(direction)
+        return
+      }
+      checkInstruction(input, selected)
       const edit = interpret ? await translate(input, selected) : input
-      const rebalance = /^balance rooms$/i.test(edit.trim())
-      const revision = rebalance ? balancePlan(full, floorId) : editPlan(full, edit, selected)
+      const revision = proposeRevision({ ...result, plan: full }, {
+        edit, instruction: input.trim(), selection: selected, scope: floorId,
+      })
       setPending({ ...revision, edit, scope: floorId, selection: selected })
       if (floorId !== 'all' && revision.changes.some((id) => !plan.rooms.some((r) => r.id === id)))
         setFloorId('all')
@@ -301,7 +309,37 @@ export default function Workbench({
               </span>
             )}
           </div>
-          {pending ? (
+          {result.conversation?.length > 0 && (
+            <details className="edit-thread">
+              <summary>Recent conversation · {result.conversation.length} accepted</summary>
+              <ol aria-label="Accepted edits, newest first">
+                {[...result.conversation].reverse().map((turn, index) => (
+                  <li key={result.conversation.length - index}>
+                    <strong>{turn.instruction}</strong>
+                    {turn.edit !== turn.instruction && <div>{turn.edit}</div>}
+                    <span>{turn.target && turn.target + ' · '}{turn.affected} rooms affected · {turn.warnings} review notes</span>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+          {pending?.direction ? (
+            <div className="edit-preview">
+              <strong>Restore {pending.direction < 0 ? 'previous' : 'next'} revision?</strong>
+              <p>{pending.item.result.edit || 'Original concept'} · Your current version stays saved.</p>
+              <div className="actions">
+                <button className="primary" onClick={() => {
+                  travel(pending.direction, pending.item)
+                  setText('')
+                }}>Restore revision</button>
+                <button onClick={() => {
+                  setSelected(pending.selection)
+                  setFloorId(pending.scope)
+                  setPending(null)
+                }}>Cancel</button>
+              </div>
+            </div>
+          ) : pending ? (
             <div className="edit-preview">
               <strong>{pending.edit}</strong>
               {pending.error && <p role="alert">{pending.error}</p>}
@@ -388,10 +426,12 @@ export default function Workbench({
                   Use names or tags. Try “Set Living to 4 m”, “Shrink D01 by 20 cm”, “Swap Kitchen with
                   Dining”, “Move Office to the rear”, “Unlock D02” or “Convert D10 to a bathroom” for a
                   flexible zone. Chain edits with commas. Depth changes move shared partitions. “Bigger”
-                  defaults to 30 cm deeper.
+                  defaults to 30 cm deeper. Try “Make it another 10 cm deeper”, “Undo” or “Redo”.
+                  Each revision keeps the last 20 accepted requests. AI receives the room list and
+                  up to four recent commands.
                 </p>
               </details>
-              {result.edit && <p className="hint">Last edit · {result.edit}</p>}
+              {result.edit && <p className="hint">Last edit · {result.edit} · Type “undo” to preview the previous version</p>}
             </>
           )}
         </section>
