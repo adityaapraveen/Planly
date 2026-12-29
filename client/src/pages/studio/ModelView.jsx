@@ -149,7 +149,7 @@ function construct(scene, plan, cutaway, furnished) {
   }
 }
 
-export default function ModelView({ plan, selected, onSelect }) {
+export default function ModelView({ plan, selected, onSelect, affected }) {
   const root = useRef(null),
     view = useRef(null)
   const [cutaway, setCutaway] = useState(true)
@@ -179,6 +179,7 @@ export default function ModelView({ plan, selected, onSelect }) {
     light.shadow.normalBias = 0.018
     scene.add(light)
     const model = construct(scene, plan, cutaway, furnished)
+    const changed = new THREE.MeshLambertMaterial({ color: '#65cbb1' })
     const highlight = new THREE.MeshLambertMaterial({ color: '#559cff' })
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 500)
     const controls = new OrbitControls(camera, renderer.domElement)
@@ -219,9 +220,9 @@ export default function ModelView({ plan, selected, onSelect }) {
     observer.observe(host)
     controls.addEventListener('change', render)
     view.current = {
-      select(id) {
+      select(id, affectedIds) {
         model.picks.forEach((m) => {
-          m.material = m.userData.roomId === id ? highlight : m.userData.material
+          m.material = m.userData.roomId === id ? highlight : affectedIds?.includes(m.userData.roomId) ? changed : m.userData.material
         })
         render()
       },
@@ -260,14 +261,15 @@ export default function ModelView({ plan, selected, onSelect }) {
       host.removeEventListener('pointerup', pick)
       model.dispose()
       highlight.dispose()
+      changed.dispose()
       light.shadow.dispose()
       renderer.dispose?.()
       renderer.domElement.remove()
     }
   }, [plan, cutaway, furnished, onSelect])
   useEffect(() => {
-    view.current.select(selected)
-  }, [selected, plan, cutaway, furnished, onSelect])
+    view.current.select(selected, affected)
+  }, [selected, plan, cutaway, furnished, onSelect, affected])
   return (
     <div className="studio-model">
       <div

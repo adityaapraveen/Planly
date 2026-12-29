@@ -51,7 +51,7 @@ function shiftDepth(plan, target, delta) {
     for (let i=index+direction; list[i] && !fixed(list[i]); i+=direction) candidates.push(list[i])
   }
   if (!candidates.length) throw Error('No unlocked neighbour can exchange space here.')
-  const start = list[0].y
+  const originalDepths = list.map(r => r.height)
   let remaining = delta
   for (const r of candidates) {
     const amount = Math.min(remaining, Math.max(0, r.height - minDepth(r.name)))
@@ -61,10 +61,12 @@ function shiftDepth(plan, target, delta) {
   }
   if (remaining > 0) throw Error('Only ' + round(delta - remaining) + ' m of additional depth is available in this column. Try a smaller change or unlock a neighbour.')
   target.height = round(target.height + delta)
-  let y = start
-  for (const r of list) {
-    r.y = y
-    y = round(y + r.height)
+  // Transfer only the cumulative depth change. Rebuilding a column from
+  // rounded dimensions can displace an unrelated, fixed room by 0.1 mm.
+  let offset = 0
+  for (const [i, r] of list.entries()) {
+    if (offset) r.y = round(r.y + offset)
+    offset = round(offset + r.height - originalDepths[i])
   }
 }
 

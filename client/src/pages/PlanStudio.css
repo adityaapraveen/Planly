@@ -834,3 +834,53 @@
 .check-row b[data-status='Pass'] {
   color: #07644e;
 }
+
+.prior-footprint {
+  fill: none;
+  stroke: #a44908;
+  stroke-width: 0.052;
+  stroke-dasharray: 0.18 0.12;
+  pointer-events: none;
+}
+.design-impact {
+  margin: 12px 0;
+}
+.design-impact header,
+.impact-room button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+}
+.impact-room {
+  border-top: 1px solid var(--divider);
+}
+.impact-room button {
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+}
+.impact-room button:hover {
+  background: #ffffff82;
+}
+.impact-room strong {
+  color: var(--blue);
+}
+.impact-room small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.impact-room span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.impact-alternative {
+  background: #ecfaf4;
+  border: 1px solid #a4d7c4;
+  padding: 12px;
+  border-radius: 14px;
+  margin-top: 12px;
+}

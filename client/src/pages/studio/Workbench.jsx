@@ -13,6 +13,8 @@ import {
 import { selectPlanFloor, drawPlan } from '../../../../shared/floor-plan.mjs'
 import { planQualityReport } from '../../../../shared/plan-quality.mjs'
 import { proposeRevision, historyDirection, checkInstruction } from '../../../../shared/plan-conversation.mjs'
+import DesignImpact from './DesignImpact'
+import { designImpact } from '../../../../shared/plan-impact.mjs'
 import DesignChecks from './DesignChecks'
 import { reviewChecks, parseCheck, changeRule } from '../../../../shared/plan-checks.mjs'
 import Inspector from './Inspector'
@@ -39,7 +41,7 @@ class ModelBoundary extends Component {
   }
 }
 
-function Drawing({ plan, selected, setSelected, changed }) {
+function Drawing({ plan, selected, setSelected, changed, previous }) {
   const top = plan.bounds.y + plan.bounds.height
   const [zoom, setZoom] = useState(1)
   const viewport = useRef(null)
@@ -90,6 +92,10 @@ function Drawing({ plan, selected, setSelected, changed }) {
                 x2={l.x2}
                 y2={l.y2}
               />
+            ))}
+            {previous?.rooms.filter(room => changed?.includes(room.id)).map(room => (
+              <rect key={room.id} className="prior-footprint" x={room.x} y={room.y}
+                width={room.width} height={room.height} />
             ))}
           </g>
           {plan.labels
@@ -162,6 +168,11 @@ export default function Workbench({
     ? reviewChecks((pending.item?.result ?? pending).rules, displayed)
     : reviewChecks(result.rules, full, displayed)
   const regression = !checkChange && checks.some(check => check.blocked)
+  const impact = useMemo(() => {
+    if (!pending || pending.rule || pending.direction) return null
+    return designImpact(full, pending.plan)
+  }, [full, pending])
+  const affected = useMemo(() => impact?.rooms.map(room => room.id), [impact])
   const disabled = busy || thinking || Boolean(pending)
   async function request(input, interpret = false) {
     if (disabled) return
@@ -270,7 +281,7 @@ export default function Workbench({
             {model ? (
               <ModelBoundary onFallback={() => setModel(false)}>
                 <Suspense fallback={<p className="loading-model">Preparing model…</p>}>
-                  <ModelView plan={plan} selected={selected} onSelect={setSelected} />
+                  <ModelView plan={plan} selected={selected} onSelect={setSelected} affected={affected} />
                 </Suspense>
               </ModelBoundary>
             ) : (
@@ -279,7 +290,8 @@ export default function Workbench({
                 plan={plan}
                 selected={selected}
                 setSelected={setSelected}
-                changed={pending?.changes}
+                changed={affected}
+                previous={impact ? selectPlanFloor(full, floorId) : null}
               />
             )}
           </div>
@@ -362,23 +374,25 @@ export default function Workbench({
             <div className="edit-preview">
               <strong>{pending.edit}</strong>
               {pending.error && <p role="alert">{pending.error}</p>}
-              <p>
-                Review notes across all floors · {planQualityReport(full).warningCount} →{' '}
-                {pending.quality.warningCount}
-              </p>
-              {pending.changes.map((id) => {
-                const before = full.rooms.find((r) => r.id === id),
-                  after = pending.plan.rooms.find((r) => r.id === id)
-                return (
-                  <p key={id}>
-                    {before.name}
-                    {before.name !== after.name ? ' → ' + after.name : ''} · {before.area.toFixed(2)} →{' '}
-                    {after.area.toFixed(2)} m²
-                    {before.x !== after.x || before.y !== after.y ? ' · moved' : ''}
-                    {!!before.locked !== !!after.locked ? (after.locked ? ' · locked' : ' · unlocked') : ''}
-                  </p>
-                )
-              })}
+              {impact && (
+                <DesignImpact
+                  result={result}
+                  pending={pending}
+                  impact={impact}
+                  regression={regression}
+                  onPreview={(alternative) => {
+                    setPending(alternative)
+                    setSelected(alternative.focus)
+                    setFloorId('all')
+                  }}
+                  onLocate={(room) => {
+                    setFloorId(room.floorId)
+                    setSelected(room.id)
+                    setModel(false)
+                    document.querySelector('.studio-board')?.scrollIntoView({ block: 'nearest' })
+                  }}
+                />
+              )}
               <div className="actions">
                 <button
                   className="primary"
