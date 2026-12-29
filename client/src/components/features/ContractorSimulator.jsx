@@ -35,7 +35,7 @@ function Report({review, saving, drafts, setDrafts, onSave, dirty}) {
       <p>{new Date(review.createdAt).toLocaleString()} · {open.length} drafts · {answered.length} likely answered</p>
       <p>Evidence from {coverage.reviewed} of {coverage.total} current completed pages
         {coverage.truncated && ' · Excerpts shortened'}. Check full drawings and OCR before relying on any answer.</p>
-      {mode === 'CHECKS_ONLY' && <p role="alert">No usable AI response. Only explicit door width conflicts were checked.</p>}
+      {mode === 'CHECKS_ONLY' && <p role="alert">No usable AI response. Only text checks for conflicting door widths and unresolved firm references are available.</p>}
       {requirements.length > 0 && <details>
         <summary>Firm references · {requirements.filter(r => r.cited).length} of {requirements.length} cited</summary>
         {requirements.map(r => <p key={r.entryId}>{r.title} · v{r.version} · {r.citation} · {r.cited ? 'Cited' : 'Unverified'}</p>)}
@@ -45,7 +45,7 @@ function Report({review, saving, drafts, setDrafts, onSave, dirty}) {
       {!items.length && <p>No supported questions found. This does not establish drawing completeness.</p>}
       {[...open,...answered].map((item,i) => (
         <article className="rfi-card" key={i}>
-          <strong>{labels[item.status]}</strong>
+          <strong>{labels[item.status]}{item.method === 'PLACEHOLDER' && ' · Text match'}</strong>
           {item.status === 'ANSWERED' ? <h4>{item.question}</h4> : (
             <label>RFI draft {i+1}
               <textarea rows={3} maxLength={1200} disabled={saving} value={drafts[i]}

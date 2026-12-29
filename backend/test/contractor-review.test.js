@@ -85,3 +85,17 @@ test('requires drawing evidence alongside versioned firm guidance', async()=>{
   assert.equal(result.items[0].citations[0].citation,'Guide A')
   assert.equal(result.items[0].citations[0].version,2)
 })
+
+test('matches a complete pending note against a selected reference during a provider outage', async()=>{
+  const ref = {source:'K1',kind:'Requirement',entryId:'id',category:'STANDARD',title:'Finish',citation:'Guide',version:1,text:'Lobby floor finish must be specified before ordering.'}
+  const page = {source:'S1',kind:'PDF',text:'A101 - Synthetic lobby plan\nLobby floor finish TBC\nDoor D01 width 900 mm',drawingId:'A',pageNumber:1}
+  const offline = async()=>{throw Error('Unavailable')}
+  const result = await simulate([page,ref],offline)
+  assert.equal(result.mode,'CHECKS_ONLY')
+  assert.equal(result.items[0].method,'PLACEHOLDER')
+  assert.deepEqual(result.items[0].citations.map(c=>c.quote),['Lobby floor finish TBC',ref.text])
+  for (const text of ['Lobby floor finish confirmed','Roof finish TBC','Lobby floor finish TBC superseded']) {
+    assert.equal((await simulate([{...page,text},ref],offline)).items.length,0)
+  }
+  assert.equal((await simulate([page],offline)).items.length,0)
+})

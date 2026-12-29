@@ -70,6 +70,33 @@ function exactConflicts(sources) {
   )
 }
 
+// A literal placeholder and the same subject in an approved reference warrant
+// a review question. They do not establish that the standard applies.
+function placeholderChecks(sources) {
+  const requirements = sources.filter(s => s.kind === 'Requirement')
+  if (!requirements.length) return []
+  const matches = []
+  const normalize = text => ' ' + text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim() + ' '
+  for (const drawing of sources.filter(s => ['PDF','OCR'].includes(s.kind))) {
+    const lines = drawing.text.split(/\r?\n/)
+    if (drawing.clipped) lines.pop()
+    for (const line of new Set(lines.map(l => l.trim()))) {
+      const subject = /^([\p{L}\p{N}][\p{L}\p{N} /-]{4,79}?)\s*[:=-]?\s+(?:TBC|TBD|to be confirmed|to be determined)[.]?$/iu.exec(line)?.[1].trim()
+      if (!subject || subject.split(/\s+/).length < 2) continue
+      const refs = requirements.filter(s => normalize(s.text).includes(normalize(subject)))
+      if (!refs.length) continue
+      matches.push({
+        status:'AMBIGUOUS', method:'PLACEHOLDER',
+        question:'Please confirm the final specification for “' + subject + '”.',
+        reason:'This drawing note is unresolved. An approved reference mentions the same subject. Check applicability and other sheets.',
+        citations:[cite(drawing,line), ...refs.map(ref => cite(ref,ref.text))]
+      })
+      if (matches.length === 6) return matches
+    }
+  }
+  return matches
+}
+
 function validateItem(raw, sources) {
   const parsed = candidate.safeParse(raw)
   if (!parsed.success) return null
@@ -91,7 +118,7 @@ function validateItem(raw, sources) {
 }
 
 export async function simulate(sources, generate) {
-  const items = exactConflicts(sources).slice(0,8)
+  const items = [...exactConflicts(sources).slice(0,8), ...placeholderChecks(sources)].slice(0,10)
   const fixedCount = items.length
   let discarded = 0
   let mode = 'AI'
@@ -112,8 +139,8 @@ export async function simulate(sources, generate) {
     for (const item of valid) {
       // Do not allow a generated answer to close an explicit width conflict.
       const duplicate = items.some(i => i.question.toLowerCase() === item.question.toLowerCase() ||
-        i.citations.some(c => item.citations.some(other => c.drawingId === other.drawingId &&
-          c.pageNumber === other.pageNumber && i.status === 'CONFLICTING' &&
+        i.citations.some(c => c.drawingId && item.citations.some(other => c.drawingId === other.drawingId &&
+          c.pageNumber === other.pageNumber && (i.status === 'CONFLICTING' || i.method === 'PLACEHOLDER') &&
           (c.quote.includes(other.quote) || other.quote.includes(c.quote)))))
       if (!duplicate && items.length < 12) items.push(item)
     }
