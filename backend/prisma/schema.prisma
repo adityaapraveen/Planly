@@ -14,6 +14,7 @@ model User {
   password String
 
   projects            Project[]
+  knowledgeVersions   KnowledgeVersion[]
   generatedPlans      GeneratedPlan[]
   refreshSessions     RefreshSession[]
   findingReviewEvents AnalysisIssueReviewEvent[]
@@ -54,6 +55,7 @@ model Project {
   drawings       Drawing[]
   questions      ProjectQuestion[]
   contractorReviews ContractorReview[]
+  knowledgeIds   String[] @default([])
   checkSettings  ProjectCheckSetting[]
   evidenceChunks ProjectEvidenceChunk[]
 
@@ -61,6 +63,24 @@ model Project {
   updatedAt DateTime @updatedAt
 
   @@map("projects")
+}
+
+model KnowledgeVersion {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documentId  String
+  version     Int
+  kind        String
+  title       String
+  citation    String
+  content     String
+  author      String
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, documentId, version])
+  @@index([userId, createdAt])
+  @@map("knowledge_versions")
 }
 
 model ContractorReview {

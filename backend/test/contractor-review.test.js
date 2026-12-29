@@ -69,3 +69,19 @@ test('accepts distinct quoted pages for conflicting statements and ignores faile
   assert.deepEqual(result.items[0].citations.map(c=>c.pageNumber),[2,3])
   assert.equal(result.fixedCount,0)
 })
+
+test('requires drawing evidence alongside versioned firm guidance', async()=>{
+  const standard = {source:'K1',kind:'Requirement',entryId:'id',category:'STANDARD',title:'Finish',citation:'Guide A',version:2,text:'Specify the finish.'}
+  const firm = {source:'K1',quote:standard.text}
+  const drawing = {source:'S1',quote:'Floor finish TBC'}
+  const q = {question:'What finish governs?',reason:'Schedule is incomplete.',status:'CONFLICTING'}
+  const result = await simulate([...sources,standard],async()=>JSON.stringify({items:[
+    {...q,citations:[firm]},
+    {...q,citations:[drawing,{...firm,quote:'Invented requirement'}]},
+    {...q,citations:[firm,drawing]}
+  ]}))
+  assert.equal(result.discarded,2)
+  assert.equal(result.items.length,1)
+  assert.equal(result.items[0].citations[0].citation,'Guide A')
+  assert.equal(result.items[0].citations[0].version,2)
+})

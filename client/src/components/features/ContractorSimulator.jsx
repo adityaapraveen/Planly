@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { HardHat } from 'lucide-react'
 import { contractorReview } from '../../services/project.service'
+import { FirmKnowledge } from './FirmKnowledge'
 import { Button } from '../ui/Button'
 import './ContractorSimulator.css'
 
 const labels = { ANSWERED:'Likely answered', MISSING:'Missing from excerpts', CONFLICTING:'Conflict', AMBIGUOUS:'Ambiguous' }
-const sourceName = c => [c.drawingName, c.sheet, 'Page ' + c.pageNumber, c.kind].filter(Boolean).join(' · ')
+const sourceName = c => c.kind === 'Requirement'
+  ? [c.title, 'v' + c.version, c.citation].join(' · ')
+  : [c.drawingName, c.sheet, 'Page ' + c.pageNumber, c.kind].filter(Boolean).join(' · ')
 
 function downloadDrafts(items, drafts) {
   const text = items.map((item,i) => [
@@ -23,7 +26,7 @@ function downloadDrafts(items, drafts) {
 }
 
 function Report({review, saving, drafts, setDrafts, onSave, dirty}) {
-  const {items,mode,coverage,discarded} = review.report
+  const {items,mode,coverage,discarded,requirements = []} = review.report
   const open = items.filter(item => item.status !== 'ANSWERED')
   const answered = items.filter(item => item.status === 'ANSWERED')
   const incomplete = drafts.some(text => !text.trim())
@@ -33,6 +36,11 @@ function Report({review, saving, drafts, setDrafts, onSave, dirty}) {
       <p>Evidence from {coverage.reviewed} of {coverage.total} current completed pages
         {coverage.truncated && ' · Excerpts shortened'}. Check full drawings and OCR before relying on any answer.</p>
       {mode === 'CHECKS_ONLY' && <p role="alert">No usable AI response. Only explicit door width conflicts were checked.</p>}
+      {requirements.length > 0 && <details>
+        <summary>Firm references · {requirements.filter(r => r.cited).length} of {requirements.length} cited</summary>
+        {requirements.map(r => <p key={r.entryId}>{r.title} · v{r.version} · {r.citation} · {r.cited ? 'Cited' : 'Unverified'}</p>)}
+        <p>Downloads include cited firm excerpts. Review them before sharing.</p>
+      </details>}
       {discarded > 0 && <p>{discarded} unsupported or malformed suggestions excluded.</p>}
       {!items.length && <p>No supported questions found. This does not establish drawing completeness.</p>}
       {[...open,...answered].map((item,i) => (
@@ -45,7 +53,9 @@ function Report({review, saving, drafts, setDrafts, onSave, dirty}) {
             </label>
           )}
           <p>{item.reason}</p>
-          {item.citations.map((c,index) => (
+          {item.citations.map((c,index) => c.kind === 'Requirement' ? (
+            <div key={index}><strong>Firm requirement</strong> · {sourceName(c)}<q>{c.quote}</q></div>
+          ) : (
             <Link key={index} to={'/drawings/' + c.drawingId + '/report?page=' + c.pageNumber}
               target="_blank" rel="noopener noreferrer">
               {sourceName(c)} ↗<q>{c.quote}</q>
@@ -102,6 +112,10 @@ export function ContractorSimulator({projectId,ready}) {
           <p>Find likely contractor questions before issue. AI reviews excerpts from up to 24 pages of completed drawings. Each run uses one project question. Nothing is sent to contractors.</p>
         </div>
       </div>
+      <FirmKnowledge projectId={projectId} disabled={!!busy || !!edits} onChange={() => {
+        setReview(null)
+        setMessage('Project requirements changed. Run a fresh review.')
+      }} />
       <div className="rfi-actions">
         <Button disabled={!ready || !!busy || !!edits} onClick={() => submit('POST')}>
           {busy === 'POST' ? 'Reviewing drawings…' : review ? 'Run new review' : 'Simulate contractor review'}

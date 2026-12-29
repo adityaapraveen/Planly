@@ -3,11 +3,12 @@ import { prisma } from '../config/prisma.js'
 import { AppError } from '../utils/AppError.js'
 import { generateAIResponse } from './ai/ai.service.js'
 import { assertWithinQuestionLimit, verifyProject } from './project-intelligence.service.js'
+import { projectRequirements } from './firm-knowledge.service.js'
 import { buildSources, simulate } from './contractor-review.js'
 
 const pageLimit = 24
 
-async function evidence(projectId) {
+async function evidence(projectId,userId) {
   const drawing = { projectId, status:'COMPLETED', revisions:{none:{status:'COMPLETED'}} }
   const [pages, total] = await Promise.all([
     prisma.drawingPage.findMany({
@@ -38,6 +39,8 @@ async function evidence(projectId) {
     total, reviewed:new Set(sources.map(s => s.drawingId + ':' + s.pageNumber)).size,
     truncated:truncated || pages.some(p=>p.sheetReferences.length===20) || analyses.some(a=>a.issues.length===40)
   }
+  // Keep the original fingerprint for projects without selected standards.
+  if (sources.length) sources.push(...await projectRequirements(userId,projectId))
   const sourceHash = createHash('sha256').update(JSON.stringify({sources,coverage})).digest('hex')
   return {sources,coverage,sourceHash}
 }
@@ -47,19 +50,22 @@ export async function contractorReview({userId,projectId,run}) {
   if (!run) {
     const last = await prisma.contractorReview.findFirst({where:{projectId},orderBy:{createdAt:'desc'}})
     if (!last) return {review:null}
-    const {sourceHash} = await evidence(projectId)
+    const {sourceHash} = await evidence(projectId,userId)
     if (sourceHash !== last.sourceHash) return {review:null,stale:true}
     return {review:last}
   }
   await assertWithinQuestionLimit(userId)
-  const {sources,coverage,sourceHash} = await evidence(projectId)
+  const {sources,coverage,sourceHash} = await evidence(projectId,userId)
   if (!sources.length) throw new AppError('Analyse a drawing with readable text, references or findings first.',422)
   const result = await simulate(sources,generateAIResponse)
   // A PDF can be replaced or a finding resolved while the provider responds.
-  if ((await evidence(projectId)).sourceHash !== sourceHash) {
+  if ((await evidence(projectId,userId)).sourceHash !== sourceHash) {
     throw new AppError('Drawing evidence changed during review. Run the simulator again.',409)
   }
-  const review = await prisma.contractorReview.create({data:{projectId,sourceHash,report:{...result,coverage,version:1}}})
+  const requirements = sources.filter(s => s.kind === 'Requirement').map(({entryId,title,citation,version}) => ({
+    entryId,title,citation,version,cited:result.items.some(i => i.citations.some(c => c.entryId === entryId))
+  }))
+  const review = await prisma.contractorReview.create({data:{projectId,sourceHash,report:{...result,coverage,requirements,version:1}}})
   return {review}
 }
 

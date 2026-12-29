@@ -1,3 +1,4 @@
+import { knowledgeRouter } from './knowledge.routes.js'
 import { z } from 'zod'
 import { contractorReview, saveContractorDrafts } from '../services/contractor-review.service.js'
 import { asyncHandler } from '../middlewares/asyncHandler.js'
@@ -25,6 +26,7 @@ import { questionRateLimit } from '../middlewares/rateLimits.js'
 export const projectRouter = express.Router()
 
 projectRouter.use(requireAuth)
+projectRouter.use('/:projectId/knowledge', knowledgeRouter)
 
 projectRouter
   .route('/')

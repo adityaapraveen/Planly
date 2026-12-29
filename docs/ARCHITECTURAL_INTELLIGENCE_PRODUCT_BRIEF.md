@@ -924,6 +924,10 @@ Checks use the room schedule rounded to 0.01 m² and exclude corridors. Fixed fo
 
 ### Project decisions and drawing coordination
 
+**Firm knowledge · December 29, 2026.** In a project, open Firm knowledge and add a standard, detail or checklist with a source and section. The account owner explicitly approves each immutable version. The library spans that account’s projects. Shared firm workspaces and independent sign-off remain open. Search includes title, source, text and type. Historical preferences are reference-only.
+
+Apply up to eight versions per project, one per entry. Publishing a newer version leaves existing selections unchanged. Changing the selection invalidates earlier contractor reviews for that project. On the next run the model receives the chosen titles and text. Cited requirements need an exact quotation and drawing text alongside them. The report shows uncited requirements as unverified. Draft downloads include cited internal excerpts and need review before external sharing.
+
 **AI contractor simulator · December 29, 2026.** Open a project with completed drawings and choose Simulate contractor review. The simulator considers up to 24 pages, newest completed drawings first, excluding drawings with a completed successor. It uses bounded PDF or OCR excerpts, sheet references and open or acknowledged findings from the latest completed analysis per review mode. Each saved run uses one project question from the daily quota.
 
 Review missing, ambiguous and conflicting items against their linked drawing pages. Likely answers appear separately. Citations must quote supplied text and conflicting items need two distinct drawing excerpts. Exact substring and number checks do not establish semantic correctness. Missing means absent from the reviewed excerpts. The simulator does not inspect the full drawing geometry or certify completeness. If the model fails, only explicit metric door width conflicts on the same page are checked.

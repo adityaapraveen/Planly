@@ -63,6 +63,37 @@ try {
   const {contractorReview} = await import('../src/services/contractor-review.service.js')
   const endpoint = origin + '/api/projects/' + project.id + '/contractor-review'
   const headers = {'Content-Type':'application/json',Authorization:'Bearer '+accessToken}
+  const libraryUrl = origin + '/api/projects/' + project.id + '/knowledge'
+  const library = (method, body) => fetch(libraryUrl,{headers,method,body:JSON.stringify(body)})
+  const pin = (current,selected) => library('PATCH',{current,selected})
+  const standard = {title:'Finishes',citation:'Manual §2',kind:'STANDARD',content:'Identify all finish codes.',approved:true}
+  assert.equal((await fetch(libraryUrl)).status,401)
+  assert.equal((await library('POST',{...standard,approved:false})).status,400)
+  const publish = async body => {
+    const response = await library('POST',body)
+    assert.equal(response.status,201)
+    return (await response.json()).data.version
+  }
+  const v1 = await publish(standard)
+  const preference = await publish({...standard,kind:'PREFERENCE',approved:false,content:'Past preference for terrazzo.'})
+  assert.equal((await pin([],[preference.id])).status,400)
+  assert.equal((await pin([],[v1.id])).status,200)
+  const v2 = await publish({...standard,previousId:v1.id,content:'Use current specification.'})
+  assert.equal(v2.version,2)
+  assert.equal((await library('POST',{...standard,previousId:v1.id})).status,409)
+  assert.equal((await pin([v1.id],[v1.id,v2.id])).status,400)
+  assert.equal((await pin([],[v2.id])).status,409)
+  const second = await prisma.project.create({data:{userId,name:'Second'}})
+  const secondLibrary = (await (await fetch(origin+'/api/projects/'+second.id+'/knowledge',{headers})).json()).data
+  assert.equal(secondLibrary.versions.length,3)
+  assert.deepEqual(secondLibrary.selected,[])
+  const peer = await prisma.user.create({data:{name:'Other firm',email:'other@example.invalid',password:randomUUID()}})
+  const peerProject = await prisma.project.create({data:{name:'Private',userId:peer.id}})
+  const {getLibrary,selectVersions,publishVersion} = await import('../src/services/firm-knowledge.service.js')
+  assert.deepEqual((await getLibrary(peer.id,peerProject.id)).versions,[])
+  await assert.rejects(getLibrary(peer.id,project.id),/Project not found/)
+  await assert.rejects(selectVersions(peer.id,peerProject.id,{current:[],selected:[v1.id]}),/approved version/)
+  await assert.rejects(publishVersion(peer,peerProject.id,{...standard,previousId:v1.id}),/Version not found/)
   const patch = body => fetch(endpoint,{method:'PATCH',headers,body:JSON.stringify(body)})
   assert.equal((await get('/api/projects/'+project.id+'/contractor-review')).status,401)
   assert.equal((await fetch(endpoint,{method:'POST',headers,body:'{}'})).status,422)
@@ -76,9 +107,11 @@ try {
   try {
     openrouterProvider.generateText = async ({userPrompt}) => {
       assert.match(userPrompt,/Finish to be confirmed/)
+      assert.match(userPrompt,/Identify all finish codes/)
+      assert.doesNotMatch(userPrompt,/terrazzo|current specification/)
       return JSON.stringify({items:[{
         status:'AMBIGUOUS',question:'Which finish should be priced?',reason:'The finish is pending.',
-        citations:[{source:'S1',quote:'Finish to be confirmed'}]
+        citations:[{source:'S1',quote:'Finish to be confirmed'},{source:'K1',quote:'Identify all finish codes.'}]
       }]})
     }
     const generated = await fetch(endpoint,{method:'POST',headers,body:'{}'})
@@ -89,6 +122,8 @@ try {
     openrouterProvider.generateText = originalGenerate
   }
   assert.equal(review.report.items[0].citations[0].drawingId,drawing.id)
+  assert.equal(review.report.items[0].citations[1].version,1)
+  assert.equal(review.report.requirements[0].cited,true)
   const latest = async()=> (await (await fetch(endpoint,{headers})).json()).data
   assert.equal((await latest()).review.id,review.id)
   const edit = {id:review.id,version:1,drafts:['Please confirm the required finish.']}
@@ -96,6 +131,11 @@ try {
   assert.equal((await patch(edit)).status,200)
   assert.equal((await patch(edit)).status,409)
   assert.deepEqual((await latest()).review.report.drafts,edit.drafts)
+  assert.equal((await pin([v1.id],[v2.id])).status,200)
+  assert.equal((await latest()).stale,true)
+  assert.equal((await pin([v2.id],[v1.id])).status,200)
+  assert.equal((await latest()).review.id,review.id)
+  console.log('Firm knowledge isolation, version history, project selection and AI citations passed')
   await prisma.drawingPage.update({where:{id:page.id},data:{nativeText:'Finish confirmed'}})
   assert.equal((await latest()).stale,true)
   assert.equal((await patch({...edit,version:2})).status,409)
