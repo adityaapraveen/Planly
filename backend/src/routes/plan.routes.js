@@ -68,6 +68,7 @@ planRouter.post('/:id/revisions', asyncHandler(async (req,res)=>{
     catch (error) { throw new AppError(error.message, 422) }
   } else {
     revision = revise(parent.result, input)
+    if (revision.verification.missed) throw new AppError('The final layout misses a requested change. Revise the command before saving.', 422)
     const conflict = reviewChecks(parent.result.rules, parent.result.plan, revision.plan).find(c => c.blocked)
     if (conflict) throw new AppError('Resolve the design check first — ' + ruleLabel(conflict.rule), 422)
   }

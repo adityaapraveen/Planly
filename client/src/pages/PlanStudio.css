@@ -945,3 +945,35 @@
 .decision-links button {
   color: var(--blue);
 }
+
+.revision-check {
+  margin: 10px 0;
+  border-radius: 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+section.revision-check,
+details.revision-check[open] {
+  padding: 12px;
+  background: #ffffff91;
+  border: 1px solid var(--divider);
+}
+.command .revision-check summary {
+  color: var(--blue);
+  font-weight: 600;
+  padding: 4px 0;
+}
+.revision-check ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.revision-check li + li {
+  margin-top: 5px;
+}
+.revision-check [data-outcome] {
+  color: #973807;
+}
+.revision-check [data-outcome='Fulfilled'] {
+  color: #086442;
+}

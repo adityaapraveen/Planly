@@ -70,7 +70,7 @@ function shiftDepth(plan, target, delta) {
   }
 }
 
-function command(plan, text, focus) {
+function command(plan, text, focus, intents) {
   const find = name => resolveRoom(plan, name, focus)
   const writable = r => {
     if (fixed(r)) throw Error(r.name + ' is fixed. Unlock rooms before changing them. Stairs stay aligned.')
@@ -80,12 +80,14 @@ function command(plan, text, focus) {
   if ((m = text.match(/^(lock|unlock) (.+)$/))) {
     const r = find(m[2])
     if (r.name === 'Stairs') throw Error('Stairs stay fixed across all floors.')
+    intents?.push({kind:'lock', id:r.id, locked:m[1] === 'lock'})
     r.locked = m[1] === 'lock'
     return r.id
   }
   if ((m = text.match(/^swap (.+?) (?:with|and) (.+)$/))) {
     const a = writable(find(m[1])), b = writable(find(m[2]))
     if (a.floorId !== b.floorId) throw Error('Swap rooms on the same floor.')
+    intents?.push({kind:'swap', id:a.id, other:b.id, first:geometry(b), second:geometry(a)})
     const old = geometry(a)
     Object.assign(a, geometry(b))
     Object.assign(b, old)
@@ -95,6 +97,8 @@ function command(plan, text, focus) {
     const r = writable(find(m[1]))
     const anchor = m[3] && find(m[3])
     if (anchor && (anchor.floorId !== r.floorId || anchor.id === r.id)) throw Error('Pick two different rooms on the same floor.')
+    intents?.push(anchor ? {kind:'adjacent', id:r.id, other:anchor.id}
+      : {kind:'edge', id:r.id, front:m[2] === 'front'})
     const dest = column(plan, anchor || r)
     if (anchor && anchor.side !== r.side) {
       const candidates = dest.filter(other => !fixed(other) && Math.abs(dest.indexOf(other)-dest.indexOf(anchor)) === 1 && other.height >= minDepth(r.name) && r.height >= minDepth(other.name))
@@ -112,6 +116,7 @@ function command(plan, text, focus) {
     if (!['Flexible space','Storage'].includes(r.name)) throw Error('Convert a Flexible space or Storage zone using its door tag.')
     const type = m[2] === 'study' ? 'office' : m[2]
     const label = type[0].toUpperCase() + type.slice(1)
+    intents?.push({kind:'convert', id:r.id, label})
     if (['bedroom','bathroom'].includes(type)) {
       const key = type + 's'
       if (++plan.requirements[key] > (type === 'bedroom' ? 6 : 4)) throw Error('Room count exceeds the supported range.')
@@ -133,6 +138,7 @@ function command(plan, text, focus) {
     const amount = m[3] ? Number(m[3]) * ({cm:0.01, mm:0.001, ft:0.3048, feet:0.3048}[m[4]] || 1) : 0.3
     if (!(amount >= 0.001 && amount <= 60)) throw Error('Enter a distance from 1 mm to 60 m.')
     const delta = m[1] === 'set' ? amount-r.height : /shrink|reduce/.test(m[1]) ? -amount : amount
+    intents?.push({kind:'depth', id:r.id, absolute:m[1] === 'set', amount:round(m[1] === 'set' ? amount : delta)})
     shiftDepth(plan,r,round(delta))
     return r.id
   }
@@ -165,11 +171,11 @@ function finish(original, draft) {
   return { plan, quality, changes }
 }
 
-export function editPlan(plan, instruction, focus) {
+export function editPlan(plan, instruction, focus, intents) {
   const draft = structuredClone(plan)
   const parts = instruction.trim().toLowerCase().replace(/[.!]$/, '').split(/\s*(?:[,;]|\bthen\b)\s*/).filter(Boolean)
   if (!parts.length || parts.length > 6) throw Error('Enter one to six edits, separated by commas.')
-  for (const part of parts) focus = command(draft,part.replace(/^(?:and |please )+/,''),focus)
+  for (const part of parts) focus = command(draft,part.replace(/^(?:and |please )+/,''),focus,intents)
   return { ...finish(plan,draft), focus }
 }
 

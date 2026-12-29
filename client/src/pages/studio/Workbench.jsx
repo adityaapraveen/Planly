@@ -13,6 +13,7 @@ import {
 import { selectPlanFloor, drawPlan } from '../../../../shared/floor-plan.mjs'
 import { planQualityReport } from '../../../../shared/plan-quality.mjs'
 import { proposeRevision, historyDirection, checkInstruction } from '../../../../shared/plan-conversation.mjs'
+import RevisionVerification from './RevisionVerification'
 import DecisionMemory, { DecisionApproval } from './DecisionMemory'
 import DesignImpact from './DesignImpact'
 import { designImpact } from '../../../../shared/plan-impact.mjs'
@@ -344,6 +345,7 @@ export default function Workbench({
             disabled={disabled}
             preview={(revision, rule) => setPending({ ...revision, rule, scope: floorId, selection: selected })}
           />
+          {!pending && <RevisionVerification key={'verification-' + activePlanId} revision={result} />}
           <DecisionMemory
             key={activePlanId}
             result={result}
@@ -386,6 +388,7 @@ export default function Workbench({
           ) : pending ? (
             <div className="edit-preview">
               <strong>Proposed · {pending.edit}</strong>
+              <RevisionVerification revision={pending} preview />
               {pending.error && <p role="alert">{pending.error}</p>}
               {impact && (
                 <DesignImpact
@@ -410,7 +413,7 @@ export default function Workbench({
                 key={pending.edit}
                 pending={pending}
                 busy={busy}
-                regression={regression}
+                regression={regression || pending.verification?.missed}
                 onApprove={(note) => {
                   onSave(pending, note)
                   setText('')

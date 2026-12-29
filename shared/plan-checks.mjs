@@ -37,6 +37,7 @@ export function changeRule(result, action) {
     next.push(rule)
   }
   return {
+    clearedFindings: result.clearedFindings ?? [],
     plan, rules: next, quality: planQualityReport(plan), changes: [],
     focus: room?.id ?? null, conversation: result.conversation ?? [],
     edit: (remove ? 'Remove ' : previous ? 'Update ' : 'Add ') + ruleLabel(rule),

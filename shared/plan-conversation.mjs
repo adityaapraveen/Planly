@@ -1,10 +1,12 @@
+import { verifyRevision } from './plan-verification.mjs'
 import { balancePlan, editPlan } from './plan-edit.mjs'
 
 // Keep each revision self-contained. Older turns remain on their parent revisions.
 export function proposeRevision(result, { edit, instruction = edit, selection = result.focus, scope = 'all' }) {
+  const intents = []
   const change = /^balance rooms$/i.test(edit.trim())
     ? balancePlan(result.plan, scope)
-    : editPlan(result.plan, edit, selection)
+    : editPlan(result.plan, edit, selection, intents)
   const room = change.plan.rooms.find(r => r.id === change.focus)
   const turn = {
     instruction, edit,
@@ -13,6 +15,7 @@ export function proposeRevision(result, { edit, instruction = edit, selection = 
     warnings: change.quality.warningCount
   }
   return {
+    ...verifyRevision(result, change, {edit, instruction, selection, intents}),
     ...change, rules: result.rules ?? [], edit, mode: 'Edited concept',
     conversation: [...(result.conversation ?? []).slice(-19), turn]
   }

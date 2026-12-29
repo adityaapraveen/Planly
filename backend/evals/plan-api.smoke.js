@@ -45,6 +45,7 @@ try {
   assert.equal(decision.revisionId,child.id)
   assert.equal(decision.parentId,record.id)
   assert.equal(decision.rooms[0].id,record.result.plan.rooms[0].id)
+  assert.equal(revised.verification.outcomes[0].status,'Fulfilled')
   assert.equal(revised.conversation[0].edit,'Lock Living')
   const follow = await request('/'+child.id+'/revisions',ids[0],{
     method:'POST', body:{edit:'unlock it',instruction:'Allow changes to it again'}
@@ -52,6 +53,7 @@ try {
   assert.equal(follow.status,201)
   const updated = (await follow.json()).data.record.result
   assert.deepEqual(updated.decisions[1],decision)
+  assert.equal(updated.verification.outcomes[0].status,'Unverified')
   assert.equal(updated.conversation.length,2)
   assert.equal(updated.conversation[1].instruction,'Allow changes to it again')
   assert.equal(updated.plan.rooms[0].locked,false)
@@ -63,6 +65,11 @@ try {
   assert.equal((await fetch(`${origin}/api/plans`)).status, 401)
   const rule = {kind:'position',roomId:record.result.plan.rooms[0].id}
   const apply = (id,body,owner=ids[0]) => request('/'+id+'/revisions',owner,{method:'POST',body})
+  const missed = await apply(record.id,{edit:'lock living, unlock living, lock dining'})
+  assert.equal(missed.status,422)
+  assert.match(await missed.text(),/misses a requested change/)
+  assert.equal((await apply(record.id,{edit:'lock dining',instruction:'lock living'})).status,422)
+  assert.equal((await apply(record.id,{edit:'lock living',verification:{missed:false}})).status,400)
   for (const invalid of [{ actor:{id:ids[1]} }, { evidence:'javascript:alert(1)' }, { rationale:'x'.repeat(601) }]) {
     assert.equal((await apply(record.id,{edit:'lock living',note:invalid})).status,400)
   }
