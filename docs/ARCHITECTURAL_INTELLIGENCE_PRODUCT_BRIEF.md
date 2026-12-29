@@ -902,7 +902,7 @@ This measures useful detection plus action, rather than pages processed or AI co
 
 ## Ranked feature backlog
 
-**Planning update · December 29, 2026.** The product owner requested these ten priorities after reviewing the engineering and firm workflows. All ten are planned enhancements. This order guides future development and carries no release dates. The first three form one Plan Studio workflow.
+**Planning update · December 29, 2026.** The product owner requested these ten priorities after reviewing the engineering and firm workflows. This order guides development and carries no release dates. The first three form one Plan Studio workflow.
 
 ### First milestone — conversational edits with verifiable consequences
 
@@ -913,6 +913,12 @@ Plan Studio already supports individual edit commands, previews, room locks, und
 | 1 | Conversational floor plan editing | Save the conversation with the plan and its revisions. Remember selected rooms and accepted changes across turns, clarify ambiguous instructions, and preview multiple edits together. Apply only after approval. Let the user restore a prior revision through chat. |
 | 2 | Architectural regression testing | Convert user requirements into editable, confirmed checks. Run them on each proposed revision. Show measured values, thresholds, and pass, fail, or unknown results. Start with room area, locked positions, and total area. |
 | 3 | Design impact analysis | Before approval, highlight changed geometry, affected rooms, area differences, and newly broken requirements. Offer alternatives that preserve constraints. Add linked drawings, services, and cost impacts only when the project provides supporting data. |
+
+**Implementation status · December 29, 2026.** Saved conversation and revision navigation are available. The first design checks cover minimum and maximum clear room area, total clear room area across floors, and fixed room footprints. Changes to checks require confirmation and create revisions. Preview shows before and after values. Automatic alternatives and width changes remain open.
+
+**Reproducible example.** Generate a local plan using “2 bedrooms 1 bathroom on a 12 x 15 m plot”. Enter “Keep Dining at least 12 m²” and confirm. Preview “Grow Living by 30 cm”. Dining drops from 13.03 to 11.81 m², blocking approval. Cancel and try 10 cm instead. Dining stays at 12.62 m². Use Design checks to change or remove the target.
+
+Checks use the room schedule rounded to 0.01 m² and exclude corridors. Fixed footprints compare floor, coordinates and dimensions against the confirmed revision. Missing or renamed rooms produce Unknown and require review. A new failure or larger shortfall blocks saving. An existing shortfall can be reduced in stages. These checks validate user targets only.
 
 **Acceptance scenario.** Set a minimum dining area of 10 m² and lock the staircase. Ask to enlarge the living room, then say “make it another 30 cm wider.” If the proposal reduces dining space to 9.6 m², show the shortfall and a feasible alternative if one exists. Preserve the original until approval. Reopen the project and verify that the conversation, checks, and previous revision are recoverable.
 

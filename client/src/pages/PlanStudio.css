@@ -792,3 +792,45 @@
   color: var(--muted);
   font-size: 12px;
 }
+
+.design-checks {
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.design-checks summary {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 0;
+}
+.design-checks form {
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.design-checks select,
+.design-checks input[type='number'] {
+  flex: 1 1 135px;
+  min-width: 0;
+  max-width: 100%;
+}
+.design-checks input[type='number'] {
+  padding: 8px;
+  border: 1px solid var(--divider);
+  border-radius: 10px;
+  background: #ffffff91;
+  color: var(--ink);
+}
+.check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divider);
+}
+.check-row b {
+  color: #993c13;
+}
+.check-row b[data-status='Pass'] {
+  color: #07644e;
+}

@@ -8,6 +8,7 @@ import { prisma } from '../config/prisma.js'
 import { enqueuePlan, expireInterruptedPlans } from '../services/plan-job.service.js'
 import { generateAIResponse } from '../services/ai/ai.service.js'
 import { interpretEdit, revise } from '../services/plan-revision.service.js'
+import { changeRule, reviewChecks, ruleLabel } from '../../../shared/plan-checks.mjs'
 import { buildFloorPlan, parsePlanPrompt } from '../../../shared/floor-plan.mjs'
 import { planQualityReport } from '../../../shared/plan-quality.mjs'
 export { requirementsSchema } from '../services/plan-generation.service.js'
@@ -37,13 +38,34 @@ planRouter.post('/:id/interpret', questionRateLimit, asyncHandler(async (req,res
   res.json({success:true,data:{edit}})
 }))
 
+const revisionSchema = z.union([
+  editSchema.extend({ instruction: z.string().trim().min(1).max(500).optional() }),
+  z.object({
+    rule: z.object({
+      kind: z.enum(['min','max','position']),
+      roomId: z.string().min(1).max(80).optional(),
+      value: z.number().optional(),
+      remove: z.boolean().optional()
+    }).strict()
+  }).strict()
+])
+
 planRouter.post('/:id/revisions', asyncHandler(async (req,res)=>{
-  const input = editSchema.extend({ instruction: z.string().trim().min(1).max(500).optional() }).parse(req.body)
+  const input = revisionSchema.parse(req.body)
   const parent = await revisionSource(req)
   // Replay the command on the stored plan. Browser coordinates are never trusted.
-  const result = { ...revise(parent.result,input), parentId:parent.id }
+  let revision
+  if (input.rule) {
+    try { revision = changeRule(parent.result, input.rule) }
+    catch (error) { throw new AppError(error.message, 422) }
+  } else {
+    revision = revise(parent.result, input)
+    const conflict = reviewChecks(parent.result.rules, parent.result.plan, revision.plan).find(c => c.blocked)
+    if (conflict) throw new AppError('Resolve the design check first — ' + ruleLabel(conflict.rule), 422)
+  }
+  const result = { ...revision, parentId:parent.id }
   const record = await prisma.generatedPlan.create({data:{
-    userId:req.user.id, title:input.edit.slice(0,80), prompt:parent.prompt,
+    userId:req.user.id, title:result.edit.slice(0,80), prompt:parent.prompt,
     mode:'revision', status:'COMPLETED', result
   }})
   res.status(201).json({success:true,data:{record}})

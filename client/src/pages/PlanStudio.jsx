@@ -385,15 +385,15 @@ export function PlanStudio({ demo = false }) {
   const saveRevision = async (revision) => {
     setBusy(true)
     try {
-      const { edit, selection, scope, conversation } = revision
-      const instruction = conversation.at(-1).instruction
+      const { edit, selection, scope, conversation, rule } = revision
+      const instruction = conversation.at(-1)?.instruction
       let record
       if (inAccount) {
         try {
           record = (
             await apiFetch('/api/plans/' + activePlanId + '/revisions', {
               method: 'POST',
-              body: { edit, selection, scope, instruction },
+              body: rule ? { rule } : { edit, selection, scope, instruction },
             })
           ).data.record
           setAccountPlans((prev) => [record, ...prev.filter((r) => r.id !== record.id)])

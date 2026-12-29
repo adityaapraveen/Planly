@@ -32,7 +32,7 @@ export function validateLayout(plan) {
   return errors
 }
 
-function resolve(plan, name, focus) {
+export function resolveRoom(plan, name, focus) {
   const key = name.trim().replace(/^the /,'').replace(/^(it|this room|selected room)$/, focus || '')
     .replace(/^(master|primary) bedroom$/, 'bedroom 1').replace(/^(living|dining) room$/, '$1').replace(/^study$/, 'office')
   const matches = plan.rooms.filter(r => r.name.toLowerCase() === key || r.id === key ||
@@ -69,7 +69,7 @@ function shiftDepth(plan, target, delta) {
 }
 
 function command(plan, text, focus) {
-  const find = name => resolve(plan, name, focus)
+  const find = name => resolveRoom(plan, name, focus)
   const writable = r => {
     if (fixed(r)) throw Error(r.name + ' is fixed. Unlock rooms before changing them. Stairs stay aligned.')
     return r

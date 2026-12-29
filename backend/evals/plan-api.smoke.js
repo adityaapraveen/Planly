@@ -50,6 +50,19 @@ try {
   assert.ok(!(await (await request('/'+record.id)).json()).data.record.result.plan.rooms[0].locked)
   assert.equal((await request(`?cursor=${record.id}`, ids[1])).status, 404)
   assert.equal((await fetch(`${origin}/api/plans`)).status, 401)
+  const rule = {kind:'position',roomId:record.result.plan.rooms[0].id}
+  const apply = (id,body,owner=ids[0]) => request('/'+id+'/revisions',owner,{method:'POST',body})
+  assert.equal((await apply(record.id,{rule},ids[1])).status,404)
+  assert.equal((await apply(record.id,{rule:{...rule,baseline:{x:10}}})).status,400)
+  const checked = (await (await apply(record.id,{rule})).json()).data.record
+  assert.equal(checked.result.rules[0].baseline.x,record.result.plan.rooms[0].x)
+  const conflict = await apply(checked.id,{edit:'grow living by 10 cm'})
+  assert.equal(conflict.status,422)
+  assert.match(await conflict.text(),/fixed footprint/)
+  assert.equal((await apply(checked.id,{edit:'grow living by 10 cm',rules:[]})).status,400)
+  const removed = (await (await apply(checked.id,{rule:{...rule,remove:true}})).json()).data.record
+  assert.equal((await apply(removed.id,{edit:'grow living by 10 cm'})).status,201)
+  assert.equal((await (await request('/'+checked.id)).json()).data.record.result.rules.length,1)
   const job = await prisma.generatedPlan.create({ data: { userId: ids[0], title: 'Job fixture', mode: 'ai', prompt } })
   assert.equal((await request('/generate', ids[0], { method: 'POST', body: { prompt } })).status, 429)
   let calls = 0

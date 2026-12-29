@@ -13,6 +13,8 @@ import {
 import { selectPlanFloor, drawPlan } from '../../../../shared/floor-plan.mjs'
 import { planQualityReport } from '../../../../shared/plan-quality.mjs'
 import { proposeRevision, historyDirection, checkInstruction } from '../../../../shared/plan-conversation.mjs'
+import DesignChecks from './DesignChecks'
+import { reviewChecks, parseCheck, changeRule } from '../../../../shared/plan-checks.mjs'
 import Inspector from './Inspector'
 
 const ModelView = lazy(() => import('./ModelView'))
@@ -155,6 +157,11 @@ export default function Workbench({
   const displayed = pending?.plan || full
   const plan = useMemo(() => selectPlanFloor(displayed, floorId), [displayed, floorId])
   const quality = planQualityReport(plan)
+  const checkChange = pending?.rule || pending?.direction
+  const checks = checkChange
+    ? reviewChecks((pending.item?.result ?? pending).rules, displayed)
+    : reviewChecks(result.rules, full, displayed)
+  const regression = !checkChange && checks.some(check => check.blocked)
   const disabled = busy || thinking || Boolean(pending)
   async function request(input, interpret = false) {
     if (disabled) return
@@ -164,6 +171,11 @@ export default function Workbench({
       const direction = historyDirection(input)
       if (direction) {
         await previewHistory(direction)
+        return
+      }
+      const rule = parseCheck(input, full, selected)
+      if (rule) {
+        setPending({ ...changeRule(result, rule), rule, scope: floorId, selection: selected })
         return
       }
       checkInstruction(input, selected)
@@ -309,6 +321,13 @@ export default function Workbench({
               </span>
             )}
           </div>
+          <DesignChecks
+            result={result}
+            checks={checks}
+            pending={pending}
+            disabled={disabled}
+            preview={(revision, rule) => setPending({ ...revision, rule, scope: floorId, selection: selected })}
+          />
           {result.conversation?.length > 0 && (
             <details className="edit-thread">
               <summary>Recent conversation · {result.conversation.length} accepted</summary>
@@ -363,13 +382,13 @@ export default function Workbench({
               <div className="actions">
                 <button
                   className="primary"
-                  disabled={busy}
+                  disabled={busy || regression}
                   onClick={() => {
                     onSave(pending)
                     setText('')
                   }}
                 >
-                  Apply revision
+                  {pending.rule ? 'Confirm check change' : 'Apply revision'}
                 </button>
                 <button
                   disabled={busy}
@@ -423,7 +442,7 @@ export default function Workbench({
               <details>
                 <summary>Edit examples · {ai ? 'sent to your AI provider' : 'local commands'}</summary>
                 <p>
-                  Use names or tags. Try “Set Living to 4 m”, “Shrink D01 by 20 cm”, “Swap Kitchen with
+                  Set targets with “Keep Dining at least 12 m²” or “Keep total area at most 150 m²”. Use names or tags. Try “Set Living to 4 m”, “Shrink D01 by 20 cm”, “Swap Kitchen with
                   Dining”, “Move Office to the rear”, “Unlock D02” or “Convert D10 to a bathroom” for a
                   flexible zone. Chain edits with commas. Depth changes move shared partitions. “Bigger”
                   defaults to 30 cm deeper. Try “Make it another 10 cm deeper”, “Undo” or “Redo”.

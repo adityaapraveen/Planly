@@ -13,7 +13,7 @@ export function proposeRevision(result, { edit, instruction = edit, selection = 
     warnings: change.quality.warningCount
   }
   return {
-    ...change, edit, mode: 'Edited concept',
+    ...change, rules: result.rules ?? [], edit, mode: 'Edited concept',
     conversation: [...(result.conversation ?? []).slice(-19), turn]
   }
 }
