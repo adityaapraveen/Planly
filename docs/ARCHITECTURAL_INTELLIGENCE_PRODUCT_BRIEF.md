@@ -331,7 +331,7 @@ Then answer: “Which upstream document signals predicted this outcome, and whic
 
 ## Prioritized roadmap
 
-Priority is based on user value, prerequisite order, differentiation, trust, and implementation risk.
+The [ranked feature backlog](#ranked-feature-backlog) sets the current product order. Phases 0–6 below describe the supporting engineering work and longer-term capabilities.
 
 ## Phase 0 — Reliable product foundation
 
@@ -900,9 +900,44 @@ This measures useful detection plus action, rather than pages processed or AI co
 - Building full project scheduling, accounting, estimating, or field-management suites.
 - Supporting every AEC persona before winning the architect/engineer QA loop.
 
-## Recommended next implementation sequence
+## Ranked feature backlog
 
-If development starts immediately, use this order:
+**Planning update · December 29, 2026.** The product owner requested these ten priorities after reviewing the engineering and firm workflows. All ten are planned enhancements. This order guides future development and carries no release dates. The first three form one Plan Studio workflow.
+
+### First milestone — conversational edits with verifiable consequences
+
+Plan Studio already supports individual edit commands, previews, room locks, undo, and saved revisions. Build on those capabilities in this order.
+
+| Priority | Feature | First usable outcome |
+| --- | --- | --- |
+| 1 | Conversational floor plan editing | Save the conversation with the plan and its revisions. Remember selected rooms and accepted changes across turns, clarify ambiguous instructions, and preview multiple edits together. Apply only after approval. Let the user restore a prior revision through chat. |
+| 2 | Architectural regression testing | Convert user requirements into editable, confirmed checks. Run them on each proposed revision. Show measured values, thresholds, and pass, fail, or unknown results. Start with room area, locked positions, and total area. |
+| 3 | Design impact analysis | Before approval, highlight changed geometry, affected rooms, area differences, and newly broken requirements. Offer alternatives that preserve constraints. Add linked drawings, services, and cost impacts only when the project provides supporting data. |
+
+**Acceptance scenario.** Set a minimum dining area of 10 m² and lock the staircase. Ask to enlarge the living room, then say “make it another 30 cm wider.” If the proposal reduces dining space to 9.6 m², show the shortfall and a feasible alternative if one exists. Preserve the original until approval. Reopen the project and verify that the conversation, checks, and previous revision are recoverable.
+
+### Next — project decisions and drawing coordination
+
+| Priority | Feature | First usable outcome |
+| --- | --- | --- |
+| 4 | Architectural decision memory | Select an element and retrieve the decision, rationale, approver, date, revision, and linked evidence. Distinguish proposals from approved decisions. |
+| 5 | Intelligent revision verification | Compare a requested change with the revised drawing. Show what was fulfilled, missed, changed unintentionally, or remains unverifiable. Recheck previously resolved findings. |
+| 6 | AI contractor simulator | Identify likely requests for information (RFIs) before issue. Separate questions already answered from missing, conflicting, or ambiguous information. Cite the drawings and draft unresolved questions for human review. |
+| 7 | Firm-specific engineering knowledge | Retrieve a firm's approved standards, details, and checklists with citations and versions. Separate requirements from historical preferences and isolate each firm's data. |
+| 8 | Cross-discipline coordination | Compare levels, grids, openings, and equipment across architectural, structural, electrical, plumbing, and HVAC sheets. Show both sources and distinguish suspected conflicts from verified geometric clashes. |
+
+### Later — firm operations and site verification
+
+| Priority | Feature | First usable outcome |
+| --- | --- | --- |
+| 9 | Scope creep and unpaid work detection | Compare contracted deliverables and revision allowances with recorded requests, work, and hours. Prepare an evidence-backed list of potential additional services for the firm's review. |
+| 10 | Site-to-drawing verification | Align a dated site photo or scan with the applicable approved drawing. Highlight possible deviations, show alignment uncertainty, and request field verification where evidence is insufficient. |
+
+**Related ideas for later evaluation.** Design alternatives with trade-offs, construction feasibility and sequencing, drawing dependency graphs, uncertainty maps, material substitutions, assumption tracking, meeting-to-drawing tasks, multilingual site assistance, release readiness, and procurement-aware changes.
+
+## Supporting engineering sequence
+
+Use the following checklist to identify prerequisites for the ranked features. Reuse existing implementations and assess remaining gaps before starting each item.
 
 1. Organizations, roles, private object storage, and integration tests.
 2. `DrawingSet`, `Sheet`, and `SheetRevision` data model.
@@ -917,7 +952,7 @@ If development starts immediately, use this order:
 11. Decision lineage and searchable project memory.
 12. CA fee/scope intelligence pilot.
 
-The first differentiated milestone should be:
+The longer-term drawing review goal remains
 
 > **Planly understands a drawing set, identifies evidence-backed risks, records professional decisions, and verifies those decisions against the next revision.**
 
