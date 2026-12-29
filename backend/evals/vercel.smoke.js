@@ -105,7 +105,9 @@ try {
   const originalGenerate = openrouterProvider.generateText
   let review
   try {
-    openrouterProvider.generateText = async ({userPrompt}) => {
+    openrouterProvider.generateText = async ({userPrompt,textReview}) => {
+      assert.equal(textReview,true)
+      assert.equal(JSON.parse(userPrompt)[0].kind,'Requirement')
       assert.match(userPrompt,/Finish to be confirmed/)
       assert.match(userPrompt,/Identify all finish codes/)
       assert.doesNotMatch(userPrompt,/terrazzo|current specification/)

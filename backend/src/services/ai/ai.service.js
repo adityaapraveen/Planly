@@ -122,12 +122,14 @@ export const rerankDocuments = async ({ query, documents }) => {
 export const generateAIResponse = async ({
     systemPrompt,
     userPrompt,
-    temperature = 0.2
+    temperature = 0.2,
+    textReview = false
 }) => {
     return provider.generateText({
         systemPrompt,
         userPrompt,
-        temperature
+        temperature,
+        textReview
     })
 }
 
