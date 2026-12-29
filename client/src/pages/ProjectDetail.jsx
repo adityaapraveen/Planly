@@ -11,6 +11,7 @@ import { ErrorState } from '../components/ui/ErrorState'
 import { EmptyState } from '../components/ui/EmptyState'
 import { DrawingCard } from '../components/features/DrawingCard'
 import { FileUpload } from '../components/features/FileUpload'
+import { Coordination } from "../components/features/Coordination"
 import { ContractorSimulator } from '../components/features/ContractorSimulator'
 import { ProjectIntelligence } from '../components/features/ProjectIntelligence'
 import './ProjectDetail.css'
@@ -90,6 +91,8 @@ export function ProjectDetail() {
           </Button>
         </div>
       </div>
+
+      {!drawingsLoading && <Coordination key={"coord-"+projectId} projectId={projectId} ready={drawings.some(d => d.status === "COMPLETED")} />}
 
       {!drawingsLoading && (
         <ContractorSimulator key={projectId} projectId={projectId} ready={drawings.some(d => d.status === 'COMPLETED')} />

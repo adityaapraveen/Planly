@@ -924,6 +924,10 @@ Checks use the room schedule rounded to 0.01 m² and exclude corridors. Fixed fo
 
 ### Project decisions and drawing coordination
 
+**Cross-discipline coordination · December 29, 2026.** Open a project and choose Compare sheets. Planly pairs explicit single-line declarations by category, tag and field across different disciplines. Both links open the source page. Review OCR, discipline, revision, location and datum before acting. Repeated values that disagree on one sheet are ambiguous. Filter results or download the visible evidence. Rerun after corrections. Coverage is limited to 80 current completed pages, 40,000 characters and 150 declarations per page, with up to 150 matches and 150 other comparisons.
+
+For optional 3D checks, download the CSV template and replace the sample rows. Use unique element IDs, confirmed sheet numbers, a common frame and integer millimetres. Positive overlap on all three axes verifies intersection of the supplied rectangular solids only. Coordinates stay in the browser unless exported. Arbitrary BIM geometry, automatic registration and clearance checks remain open.
+
 **Firm knowledge · December 29, 2026.** In a project, open Firm knowledge and add a standard, detail or checklist with a source and section. The account owner explicitly approves each immutable version. The library spans that account’s projects. Shared firm workspaces and independent sign-off remain open. Search includes title, source, text and type. Historical preferences are reference-only.
 
 Apply up to eight versions per project, one per entry. Publishing a newer version leaves existing selections unchanged. Changing the selection invalidates earlier contractor reviews for that project. On the next run the model receives the chosen titles and text. Cited requirements need an exact quotation and drawing text alongside them. The report shows uncited requirements as unverified. Draft downloads include cited internal excerpts and need review before external sharing.

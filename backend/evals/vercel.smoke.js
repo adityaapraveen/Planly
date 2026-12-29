@@ -157,6 +157,24 @@ try {
     assert.match(seen,/Revised finish schedule/)
     assert.doesNotMatch(seen,/Finish confirmed/)
   } finally { openrouterProvider.generateText = originalGenerate }
+  const coordinationUrl = id => origin+'/api/projects/'+id+'/coordination'
+  assert.equal((await fetch(coordinationUrl(project.id))).status,401)
+  assert.equal((await fetch(coordinationUrl(peerProject.id),{headers})).status,404)
+  const currentPage = await prisma.drawingPage.findFirst({where:{drawingId:replacement.id}})
+  const metadata = {fieldConfidence:{},evidence:{},reviewStatus:'CONFIRMED'}
+  await prisma.drawingPage.update({where:{id:currentPage.id},data:{
+    nativeText:'Door D01 width 900 mm',
+    sheet:{create:{...metadata,sheetNumber:'A101',discipline:'Architectural'}}
+  }})
+  await prisma.drawing.create({data:{
+    projectId:project.id,fileName:'structures.pdf',filePath:'fixture',mimeType:'application/pdf',size:1,status:'COMPLETED',
+    pages:{create:{pageNumber:1,imageName:'s1',imagePath:'fixture',nativeText:'Door D01 width 1000 mm',
+      nativeExtractionStatus:'AVAILABLE',sheet:{create:{...metadata,sheetNumber:'S101',discipline:'Structural'}}}}
+  }})
+  const comparison = await (await fetch(coordinationUrl(project.id),{headers})).json()
+  assert.equal(comparison.data.total,2)
+  assert.equal(comparison.data.rows[0].delta,100)
+  console.log('Coordination isolation, current revisions and evidence passed')
   await prisma.project.delete({ where: { id: project.id } })
   assert.equal(await prisma.contractorReview.count({where:{projectId:project.id}}),0)
   console.log('Contractor review ownership, citations, versioned drafts and stale evidence checks passed')

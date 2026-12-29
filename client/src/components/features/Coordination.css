@@ -1,0 +1,23 @@
+.coordination { min-width: 0; overflow-wrap: anywhere; }
+.coordination summary { cursor: pointer; font-weight: 600; }
+.coordination details, .coordination select {
+  background: rgba(129,151,179,.08);
+  padding: 10px 14px;
+  border: 1px solid rgba(129,151,179,.25);
+  border-radius: 12px;
+  max-width: 100%;
+}
+.coordination label { display: inline-block; margin: 10px; max-width: 90%; }
+.coordination input { max-width: 100%; }
+.coord-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.coord-results { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.coord-results p, .coord-actions p { font-size: .9rem; line-height: 1.5; margin: 8px 0; }
+.coord-scroll, .coord-results details { max-height: 60vh; overflow: auto; }
+.coord-scroll article { padding: 16px 0; border-top: 1px solid rgba(129,151,179,.25); }
+.coord-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.coord-results a { display: block; padding: 12px; border-radius: 10px; color: #135caa; background: #eef6ff; font-size: .9rem; }
+.coord-results a:hover { text-decoration: underline; }
+.coord-results small, .coord-results q { display: block; margin-top: 6px; color: #344557; }
+.coord-results [data-status="Suspected conflict"], .coord-results [data-status="Verified solid overlap"],
+.coordination [role="alert"] { font-weight: 600; color: #a54014; }
+@media(max-width:640px) { .coord-pair { grid-template-columns: minmax(0,1fr); } }

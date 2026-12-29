@@ -1,3 +1,4 @@
+import { projectCoordination } from '../services/coordination.service.js'
 import { knowledgeRouter } from './knowledge.routes.js'
 import { z } from 'zod'
 import { contractorReview, saveContractorDrafts } from '../services/contractor-review.service.js'
@@ -72,4 +73,9 @@ projectRouter.patch('/:projectId/contractor-review', asyncHandler(async (req,res
     userId:req.user.id, projectId:z.string().uuid().parse(req.params.projectId), ...input
   })
   res.json({success:true,data})
+}))
+
+projectRouter.get('/:projectId/coordination', asyncHandler(async (req,res) => {
+  const data = await projectCoordination(req.user.id,z.string().uuid().parse(req.params.projectId))
+  res.set('Cache-Control','private, no-store').json({success:true,data})
 }))
