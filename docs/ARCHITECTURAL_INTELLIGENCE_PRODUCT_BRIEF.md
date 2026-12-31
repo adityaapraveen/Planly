@@ -926,6 +926,8 @@ Checks use the room schedule rounded to 0.01 m² and exclude corridors. Fixed fo
 
 ### Accuracy, automation and production reliability
 
+**Landmark assistance · December 31, 2026.** With a drawing and photo loaded, choose Suggest corners before placing points. Local edge detection looks for one prominent four-sided outline per image. Check that the two outlines represent the same physical feature. Adjust a corner by selecting its label and clicking the correct position. Confirm or switch to manual pairing. Two independent checkpoints remain mandatory. Busy scenes, similar outlines and weak edges may require manual placement.
+
 **First release · December 29, 2026.** Site checks now offer estimated millimetres alongside the original pixel workflow. Enter two independently known dimensions from A1 to A2 and A1 to A4 on a single scaled drawing view. A span must be at least 100 rendered pixels. Directions must be 30–150 degrees apart. The two mm/px values must agree to within 2% of their mean. These are screening heuristics. A consistent unit mistake, misleading drawing scale or off-plane feature can still invalidate the result.
 
 The estimate uses the mean scale. The review margin adds worst checkpoint error, one rendered pixel and half the scale disagreement applied to the measured offset. If the margin overlaps the review threshold, verify on site. No approval or survey precision is inferred. The server checks stored image dimensions and recalculates the result. A keyed save retries once on network or transient gateway failure. An identical retry returns the stored record. Reusing its ID for changed input returns a conflict.
