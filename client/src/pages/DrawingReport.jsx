@@ -14,6 +14,7 @@ import { ReviewToolbar } from '../components/analysis/ReviewToolbar'
 import { filterFindings, findingsCsv, pageEvidence } from '../components/analysis/review-evidence'
 import { DrawingViewer } from '../components/analysis/DrawingViewer'
 import { IssueSidebar } from '../components/analysis/IssueSidebar'
+import { DrawingBenchmark } from '../components/analysis/DrawingBenchmark'
 import { SheetIndex } from '../components/analysis/SheetIndex'
 import { ReferenceGraph } from '../components/analysis/ReferenceGraph'
 import { Button } from '../components/ui/Button'
@@ -428,6 +429,8 @@ function ReportContent({ drawingId, reviewMode, setReviewMode }) {
           <span>{interactionMessage}</span>
         </div>
       )}
+
+      <DrawingBenchmark key={drawing.id} drawing={drawing} />
 
       <SheetIndex
         sheetIndex={drawing.sheetIndex}
