@@ -926,6 +926,11 @@ Checks use the room schedule rounded to 0.01 m² and exclude corridors. Fixed fo
 
 ### Accuracy, automation and production reliability
 
+**Extraction confidence · December 31, 2026.** Open a drawing report, expand Sheet index and choose Show AI evidence. The original five title-block fields retain their model confidence and explanation across reviewer edits. A new extraction replaces the snapshot only on unreviewed sheets. Legacy overwritten values are unavailable. Mode and model are recorded for new analysis runs.
+
+The v1 review score uses up to 60 points from reported confidence, plus 30 for a matching PDF line, 20 for OCR alone or 40 for both. It scans up to 80,000 characters of each available source. Short codes require a field label. Scores below 50 are Low, 50–79 Review and 80–100 Supported. Absent fields and unavailable evidence remain explicit. This heuristic prioritizes manual checks. The two text sources may share errors and a match elsewhere on the page can be misleading.
+
+
 **Automatic coordination · December 31, 2026.** Opening a project runs the declaration comparison when completed drawings are available and pending analysis has settled. During processing, Compare sheets reviews the completed subset. Failed drawings are flagged separately. The project page watches status for up to 32 requests, pauses in hidden tabs and offers manual refresh on timeout or repeated errors. A new comparison clears any local solids import. Reload that CSV against the new sheet list. Use Run again after sheet metadata edits made in another tab.
 
 **Landmark assistance · December 31, 2026.** With a drawing and photo loaded, choose Suggest corners before placing points. Local edge detection looks for one prominent four-sided outline per image. Check that the two outlines represent the same physical feature. Adjust a corner by selecting its label and clicking the correct position. Confirm or switch to manual pairing. Two independent checkpoints remain mandatory. Busy scenes, similar outlines and weak edges may require manual placement.

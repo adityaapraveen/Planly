@@ -15,9 +15,17 @@ const editableValues = (sheet) => Object.fromEntries(
 )
 
 function formatConfidence(value) {
+  if (value == null) return "—"
   const confidence = Number(value)
   if (!Number.isFinite(confidence)) return '—'
   return `${Math.round(confidence * 100)}%`
+}
+
+function FieldScore({quality,changed}) {
+  if (changed) return <small>Unsaved edit</small>
+  if (quality?.corrected) return <small>Human edit</small>
+  if (!quality) return <small>Unscored</small>
+  return <small data-band={quality.band}>{quality.band}{quality.score!=null && ' · '+quality.score+'/100'}</small>
 }
 
 function SheetRow({ sheet, saving, onSave, onConfirm }) {
@@ -42,7 +50,7 @@ function SheetRow({ sheet, saving, onSave, onConfirm }) {
           </span>
         </div>
         <span className="sheet-overall-confidence">
-          AI confidence {formatConfidence(sheet.confidence)}
+          {sheet.quality?.mode} · Original confidence {formatConfidence(sheet.confidence)}
         </span>
       </div>
 
@@ -51,7 +59,7 @@ function SheetRow({ sheet, saving, onSave, onConfirm }) {
           <label className="sheet-metadata-field" key={key}>
             <span>
               {label}
-              <small>{formatConfidence(sheet.fieldConfidence?.[key])}</small>
+              <FieldScore quality={sheet.quality?.fields[key]} changed={Object.hasOwn(changes,key)} />
             </span>
             <input
               value={values[key]}
@@ -96,12 +104,26 @@ function SheetRow({ sheet, saving, onSave, onConfirm }) {
 
       {showEvidence && (
         <div className="sheet-evidence-grid">
-          {FIELDS.map(({ key, label }) => (
-            <div key={key}>
-              <strong>{label}</strong>
-              <p>{sheet.evidence?.[key] || 'No extraction evidence recorded.'}</p>
+          <div className="score-guide">
+            <strong>How the review score works</strong>
+            <p>Up to 60 points from the original confidence, plus 30 for a PDF text match or 20 for OCR. Matching both adds 40 total. Supported starts at 80, Review at 50. Lower scores need closer inspection.</p>
+            <p>Page text can repeat a wrong value. Check the title block before confirming. Scores guide review and do not predict accuracy.</p>
+            <p>Available text · {sheet.quality?.sources.join(' and ') || 'None'} {sheet.quality?.model && ' · '+sheet.quality.model}</p>
+          </div>
+          {FIELDS.map(({ key, label }) => {
+            const field=sheet.quality?.fields[key]
+            const original=field?.prediction
+            return <div key={key}>
+              <strong>{label} · {field?.band ?? 'Unscored'}</strong>
+              {original ? <>
+                <p>Original · {original.value || 'Missing'} · {formatConfidence(original.confidence)}</p>
+                <p>{original.evidence || 'No model evidence recorded.'}</p>
+                {field.matches.map(m=><p key={m.source}>{m.source} · <q>{m.line}</q></p>)}
+                {original.value && !field.matches.length && <p>No matching line in the checked text.</p>}
+                {field.corrected && <p>Edited by reviewer. Original score {field.score ?? 'unavailable'}.</p>}
+              </> : <p>Original extraction unavailable.</p>}
             </div>
-          ))}
+          })}
         </div>
       )}
     </article>
@@ -111,6 +133,8 @@ function SheetRow({ sheet, saving, onSave, onConfirm }) {
 export function SheetIndex({ sheetIndex, analysisStatus, savingSheetId, onSave, onConfirm }) {
   const [expanded, setExpanded] = useState(true)
   const sheets = sheetIndex?.sheets || []
+  const attention=sheets.flatMap(sheet=>Object.values(sheet.quality?.fields ?? {}))
+    .filter(field=>!field.corrected && field.band!=='Supported').length
   const diagnostics = sheetIndex?.diagnostics || []
   const summary = sheetIndex?.summary || {}
 
@@ -138,6 +162,7 @@ export function SheetIndex({ sheetIndex, analysisStatus, savingSheetId, onSave, 
 
       {expanded && (
         <div className="sheet-index-content">
+          {attention>0 && <p className="score-notice">{attention} fields have limited evidence or missing values. Open AI evidence for details.</p>}
           {diagnostics.length > 0 && (
             <div className="sheet-diagnostics" aria-label="Sheet index warnings">
               {diagnostics.map((diagnostic) => (

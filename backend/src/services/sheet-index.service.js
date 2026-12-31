@@ -2,13 +2,7 @@ import { prisma } from '../config/prisma.js'
 import { AppError } from '../utils/AppError.js'
 import { reconcileSheetReferences } from './sheet-reference.service.js'
 
-const METADATA_FIELDS = [
-    'sheetNumber',
-    'title',
-    'discipline',
-    'revision',
-    'issueDate'
-]
+import { metadataFields as METADATA_FIELDS, extractionSnapshot, extractionQuality, correctionMarker } from './extraction-quality.js'
 
 const normalizeOptionalText = (value) => {
     if (value === null || value === undefined) return null
@@ -16,7 +10,7 @@ const normalizeOptionalText = (value) => {
     return normalized || null
 }
 
-export const extractionToSheetData = (metadata) => {
+export const extractionToSheetData = (metadata, source) => {
     const fieldConfidence = {}
     const evidence = {}
 
@@ -33,7 +27,7 @@ export const extractionToSheetData = (metadata) => {
         ? 'NEEDS_REVIEW'
         : 'AI_EXTRACTED'
 
-    return {
+    const data = {
         sheetNumber,
         title: normalizeOptionalText(metadata.title.value),
         discipline: normalizeOptionalText(metadata.discipline.value),
@@ -46,6 +40,8 @@ export const extractionToSheetData = (metadata) => {
         reviewStatus,
         metadataVersion: 'sheet-metadata-v1'
     }
+    evidence._extraction = extractionSnapshot(data, source)
+    return data
 }
 
 export const shouldRefreshExtractedSheet = (reviewStatus) =>
@@ -62,7 +58,7 @@ export const serializeSheet = (sheet, pageNumber) => ({
     issueDate: sheet.issueDate,
     confidence: sheet.confidence,
     fieldConfidence: sheet.fieldConfidence,
-    evidence: sheet.evidence,
+    evidence: Object.fromEntries(METADATA_FIELDS.map(key=>[key,sheet.evidence?.[key]])),
     titleBlockLocation: sheet.titleBlockLocation,
     reviewStatus: sheet.reviewStatus,
     correctedAt: sheet.correctedAt,
@@ -121,7 +117,7 @@ export const buildSheetDiagnostics = (sheets) => {
 export const createSheetIndex = (pages) => {
     const sheets = pages
         .filter((page) => page.sheet)
-        .map((page) => serializeSheet(page.sheet, page.pageNumber))
+        .map((page) => ({...serializeSheet(page.sheet, page.pageNumber), quality: extractionQuality(page.sheet,page)}))
 
     return {
         sheets,
@@ -167,9 +163,10 @@ export const updateSheetMetadata = async ({ userId, sheetId, changes }) => {
         const fieldConfidence = { ...(sheet.fieldConfidence || {}) }
         const evidence = { ...(sheet.evidence || {}) }
 
+        evidence._extraction ??= extractionSnapshot(sheet)
         for (const field of changedFields) {
-            fieldConfidence[field] = 1
-            evidence[field] = 'Corrected by a project user.'
+            fieldConfidence[field] = null
+            evidence[field] = correctionMarker
         }
 
         data.fieldConfidence = fieldConfidence
@@ -183,10 +180,12 @@ export const updateSheetMetadata = async ({ userId, sheetId, changes }) => {
     }
 
     return prisma.$transaction(async (tx) => {
-        const updatedSheet = await tx.sheet.update({
-            where: { id: sheet.id },
+        const updated = await tx.sheet.updateMany({
+            where: { id: sheet.id, updatedAt:sheet.updatedAt },
             data
         })
+        if (!updated.count) throw new AppError('Sheet changed during review. Reload before saving.',409)
+        const updatedSheet = await tx.sheet.findUniqueOrThrow({where:{id:sheet.id}})
         const sourcePage = await tx.drawingPage.findUnique({
             where: { id: sheet.pageId },
             select: { drawingId: true }

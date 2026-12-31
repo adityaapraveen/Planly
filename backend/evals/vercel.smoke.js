@@ -222,6 +222,18 @@ try {
   await prisma.sheet.updateMany({where:{pageId:currentPage.id},data:{revision:'B'}})
   assert.equal((await history())[0].stale,true)
   console.log('Site check ownership, revision changes, geometry and history passed')
+  const reportSheet=async()=> (await (await fetch(origin+'/api/drawings/'+replacement.id+'/report',{headers})).json()).data.drawing.sheetIndex.sheets[0]
+  const before=await reportSheet()
+  for(const sheetNumber of ['A102','A103']){
+    const editSheet=await fetch(origin+'/api/sheets/'+before.id,{method:'PATCH',headers,body:JSON.stringify({sheetNumber})})
+    assert.equal(editSheet.status,200)
+    const after=await reportSheet()
+    assert.equal(after.sheetNumber,sheetNumber)
+    assert.equal(after.fieldConfidence.sheetNumber,null)
+    assert.equal(after.quality.fields.sheetNumber.corrected,true)
+    assert.equal(after.quality.fields.sheetNumber.prediction.value,'A101')
+  }
+  console.log('Original extraction persisted through repeated reviewer edits')
   await prisma.project.delete({ where: { id: project.id } })
   assert.equal(await prisma.siteCheck.count(),0)
   assert.equal(await prisma.projectScope.count(),0)
