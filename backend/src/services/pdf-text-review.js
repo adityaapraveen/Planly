@@ -31,6 +31,32 @@ const evidenceBox = (page, quote) => {
     return matches?.length === 1 ? matches[0].normalizedBounds || noBox : noBox
 }
 
+// Require a complete, explicitly labelled line. Never join a column heading
+// to the next PDF text item or guess between competing revision entries.
+const labelledFields = {
+    sheetNumber: [/^(?:sheet|drawing|dwg)\s*(?:no\.?|number|#)?$/i, /^[a-z0-9][a-z0-9._/-]{0,39}$/i],
+    title: [/^(?:drawing |sheet )?title$/i, /^[^:|=]{1,180}$/],
+    discipline: [/^discipline$/i, /^[\p{L}][\p{L} &()./-]{0,79}$/u],
+    revision: [/^(?:revision|rev\.?)$/i, /^[a-z0-9][a-z0-9._-]{0,15}$/i],
+    issueDate: [/^(?:issue date|date of issue)$/i, /^(?:\d{1,4}[./-]\d{1,2}[./-]\d{1,4}|\d{1,2} [a-z]{3,9} \d{4})$/i]
+}
+
+function labelledField(lines, key, fallback, sourceLabel) {
+    const [label, format] = labelledFields[key]
+    const candidates = new Map()
+    for (const line of lines) {
+        const match = /^([^:=]{1,32})[:=](.*)$/.exec(line)
+        if (!match || !label.test(match[1].trim())) continue
+        const value = match[2].trim()
+        candidates.set(value.toUpperCase(), { value, line })
+    }
+    if (!candidates.size) return fallback
+    const { value, line } = candidates.values().next().value
+    if (candidates.size !== 1 || !format.test(value) || /\b(?:tbc|tbd|xxx|todo|pending|unknown|to be confirmed)\b/i.test(value) || /^(?:n\/?a|none)$/i.test(value))
+        return { value:null, confidence:0, evidence:'Ambiguous or incomplete label in '+sourceLabel }
+    return { value, confidence:0.5, evidence:sourceLabel+' label · '+line }
+}
+
 export async function reviewPdfText({ page, reviewMode, generate, readScan }) {
     const native = page.nativeExtractionStatus === 'AVAILABLE' ? String(page.nativeText || '').trim() : ''
     const scanned = normalize(native).length < 12
@@ -70,9 +96,17 @@ Severity must be Low, Medium or High. At most 10 findings.`,
         throw new AppError('The AI text review could not be validated. Retry the review.', 502)
     }
 
+    const completeLines = source.length>excerpt.length
+        ? excerpt.slice(0,Math.max(0,excerpt.lastIndexOf('\n'))).split(/\r?\n/).map(normalize)
+        : lines
     const field = (value) => {
         const literal = normalize(value)
-        return literal && text.includes(literal)
+        return literal && completeLines.some(line => {
+            const start = line.indexOf(literal)
+            if (start < 0) return false
+            const token = /[\p{L}\p{N}._/-]/u
+            return !token.test(line[start-1] ?? '') && !token.test(line[start+literal.length] ?? '')
+        })
             ? { value: literal, confidence: 0.5, evidence: literal }
             : { value: null, confidence: 0, evidence: 'Unverified in text review' }
     }
@@ -123,8 +157,9 @@ Severity must be Low, Medium or High. At most 10 findings.`,
         if (second && isDoorWidthPair(first, second)) continue
         addFinding(first, second, issue)
     }
-    const sheetNumber = field(result.sheetNumber)
-    const title = field(result.title)
+    const metadata = Object.fromEntries(Object.keys(labelledFields).map(key => [
+        key, labelledField(completeLines,key,field(result[key]),sourceLabel)
+    ]))
     return {
         pageNumber: page.pageNumber,
         model,
@@ -132,8 +167,8 @@ Severity must be Low, Medium or High. At most 10 findings.`,
         scanned,
         truncated: source.length > excerpt.length || (!scanned && !!page.nativeArtifacts?.stats?.truncated),
         sheetMetadata: {
-            sheetNumber, title, discipline: field(null), revision: field(null), issueDate: field(null),
-            confidence: (sheetNumber.confidence + title.confidence) / 5,
+            ...metadata,
+            confidence: Object.values(metadata).reduce((n, item) => n + item.confidence, 0) / 5,
             titleBlockLocation: noBox
         },
         sheetReferences: [],
