@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Layers3 } from 'lucide-react'
 import { getCoordination } from '../../services/project.service'
@@ -123,18 +123,39 @@ function Results({report}) {
   )
 }
 
-export function Coordination({projectId,ready}) {
+export function Coordination({projectId,ready,pending,failed,paused,refresh}) {
   const [report,setReport] = useState(null)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
-  async function run() {
-    setBusy(true)
+  const [expanded,setExpanded] = useState(null)
+  const [run,setRun] = useState(0)
+  const automatic=ready && pending===0
+  useEffect(()=>{
+    if (!automatic && !run) return
+    const controller=new AbortController()
+    async function compare() {
+      setBusy(true)
+      setError('')
+      try {
+        const response=await getCoordination(projectId,controller.signal)
+        if (!controller.signal.aborted) setReport(response.data)
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err.message)
+      } finally {
+        if (!controller.signal.aborted) setBusy(false)
+      }
+    }
+    void compare()
+    return ()=>controller.abort()
+  },[projectId,automatic,run])
+  function rerun() {
+    setExpanded(true)
     setReport(null)
-    setError('')
-    try { setReport((await getCoordination(projectId)).data) }
-    catch (err) { setError(err.message) }
-    finally { setBusy(false) }
+    setRun(n=>n+1)
   }
+  const conflicts=report?.rows.filter(row=>row.status==='Suspected conflict').length
+  const ambiguous=report?.rows.filter(row=>row.status==='Ambiguous').length
+  const partial=report && (report.sheets.length<report.total || report.omitted || report.sheets.some(s=>s.truncated))
   return (
     <section className="project-intelligence-section coordination" aria-label="Cross-discipline coordination">
       <div className="project-intelligence-title">
@@ -144,14 +165,24 @@ export function Coordination({projectId,ready}) {
         </div>
       </div>
       <div className="coord-actions">
-        <Button onClick={run} disabled={busy || !ready}>{busy ? 'Comparing…' : report ? 'Run again' : 'Compare sheets'}</Button>
-        {!ready && <span>Complete a drawing analysis first.</span>}
+        {report && <Button onClick={()=>setExpanded(!expanded)} aria-expanded={!!expanded}>{expanded?'Hide results':'View results'}</Button>}
+        <Button onClick={rerun} disabled={busy || !ready} variant={report?'secondary':'primary'}>{busy ? 'Comparing…' : report ? 'Run again' : 'Compare sheets'}</Button>
+        {!ready && !pending && <span>Complete a drawing analysis first.</span>}
         <details><summary>What gets compared?</summary>
           <p>Planly pairs identical tags and fields on different disciplines. Use one declaration per line, such as “Level L1 elevation 3 m”, “Grid A X 6000 mm”, “Door D01 width 900 mm” or “AHU-1 power 5 kW”. Check OCR, location and datum before acting. Text cannot verify a geometric clash.</p>
         </details>
       </div>
       {error && <p role="alert">{error}</p>}
-      {report && <Results report={report} />}
+      {pending>0 && <p role="status">{pending} {pending===1?'drawing':'drawings'} pending. {paused
+        ? <>{paused} <Button variant="secondary" onClick={refresh}>Refresh status</Button></>
+        : 'Coordination will refresh after analysis. Only completed drawings are compared. Reload any local CSV after refresh.'}</p>}
+      {failed>0 && <p role="alert">{failed} failed {failed===1?'drawing':'drawings'} excluded. Check the source list for failed revisions.</p>}
+      {report && <p role="status">
+        {report.rows.length ? <strong>{conflicts} suspected {conflicts===1?'conflict':'conflicts'} · {ambiguous} ambiguous · {report.rows.length} total</strong>
+          : 'No comparable declarations found. Check sheet tags and disciplines.'}
+        {' · '}{report.sheets.length} of {report.total} pages. {partial ? 'Partial coverage. Review limits in results.' : 'Text checks only.'}
+      </p>}
+      {report && expanded!==null && <div hidden={!expanded}><Results report={report} /></div>}
     </section>
   )
 }
