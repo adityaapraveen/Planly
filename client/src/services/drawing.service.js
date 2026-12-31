@@ -1,7 +1,7 @@
 import { apiFetch } from './api'
 
-export async function getDrawings(projectId) {
-  return apiFetch(`/api/projects/${projectId}/drawings`)
+export async function getDrawings(projectId, signal) {
+  return apiFetch(`/api/projects/${projectId}/drawings`, {signal})
 }
 
 export async function uploadDrawing(projectId, file, { revisionOfId = null } = {}) {

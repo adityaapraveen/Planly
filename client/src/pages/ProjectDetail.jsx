@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { ChevronRight, FileText, GitCompareArrows, Layers3, Upload } from 'lucide-react'
 import { useProject } from '../hooks/useProject'
+import { coordinationState } from '../services/drawing-monitor.mjs'
 import { useDrawings } from '../hooks/useDrawings'
 import { deleteDrawing, uploadDrawing } from '../services/drawing.service'
 import { Button } from '../components/ui/Button'
@@ -22,7 +23,8 @@ export function ProjectDetail() {
   const navigate = useNavigate()
   const { projectId } = useParams()
   const { project, loading: projectLoading, error: projectError } = useProject(projectId)
-  const { drawings, loading: drawingsLoading, error: drawingsError, refetch: refetchDrawings } = useDrawings(projectId)
+  const { drawings, paused, loading: drawingsLoading, error: drawingsError, refetch: refetchDrawings } = useDrawings(projectId)
+  const coordination=coordinationState(drawings)
   const [showUpload, setShowUpload] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
@@ -98,7 +100,9 @@ export function ProjectDetail() {
 
       <ScopeReview key={"scope-"+projectId} projectId={projectId} name={project?.name} />
 
-      {!drawingsLoading && <Coordination key={"coord-"+projectId} projectId={projectId} ready={drawings.some(d => d.status === "COMPLETED")} />}
+      {!drawingsLoading && !drawingsError && <Coordination
+        key={projectId+coordination.revision} projectId={projectId} {...coordination}
+        paused={paused} refresh={refetchDrawings} />}
 
       {!drawingsLoading && (
         <ContractorSimulator key={projectId} projectId={projectId} ready={drawings.some(d => d.status === 'COMPLETED')} />
