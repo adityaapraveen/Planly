@@ -361,7 +361,10 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
                 if (!page) continue
 
                 const sheetData = extractionToSheetData(
-                    pageResult.sheetMetadata
+                    pageResult.sheetMetadata, {
+                        mode: pageResult.textOnly ? (pageResult.scanned ? 'OCR fallback' : 'PDF text fallback') : 'Vision',
+                        model: pageResult.model, analysisId:run.id
+                    }
                 )
                 const existingSheet = await tx.sheet.findUnique({
                     where: { pageId: page.id },
@@ -378,8 +381,8 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
                 } else if (!pageResult.textOnly && shouldRefreshExtractedSheet(
                     existingSheet.reviewStatus
                 )) {
-                    await tx.sheet.update({
-                        where: { id: existingSheet.id },
+                    await tx.sheet.updateMany({
+                        where: { id: existingSheet.id, reviewStatus:existingSheet.reviewStatus },
                         data: sheetData
                     })
                 }

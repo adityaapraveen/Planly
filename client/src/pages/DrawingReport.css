@@ -1049,3 +1049,11 @@
   .report-layout { grid-template-columns: minmax(0, 1fr); }
   .report-viewer-pane { max-height: 70vh; }
 }
+
+.sheet-metadata-field > span { flex-wrap: wrap; }
+.sheet-metadata-field small { color: var(--neutral-600); font-weight: 600; }
+.sheet-metadata-field [data-band="Supported"] { color: #146443; }
+.sheet-metadata-field [data-band="Low"], .sheet-metadata-field [data-band="Review"] { color: #954812; }
+.sheet-evidence-grid .score-guide { grid-column: 1 / -1; background: #edf5ff; }
+.sheet-evidence-grid > div { min-width: 0; overflow-wrap: anywhere; }
+.score-notice { color: var(--neutral-600); font-size: .88rem; line-height: 1.5; }
