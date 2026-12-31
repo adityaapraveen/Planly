@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ScanLine } from 'lucide-react'
 import { getDrawingReport } from '../../api/drawings.api'
 import { siteChecks } from '../../services/project.service'
+import { imageOutline } from '../../services/site-landmarks.mjs'
 import { assessSite } from '../../../../shared/site-check.mjs'
 import { Button } from '../ui/Button'
 import './SiteVerification.css'
@@ -55,6 +56,10 @@ function exportCheck(check) {
 }
 
 function Comparison({page,drawing,saved,onSave,setDirty}) {
+  const planImage=useRef(null)
+  const siteImage=useRef(null)
+  const [proposal,setProposal]=useState(null)
+  const [corner,setCorner]=useState(0)
   const initial=saved?.evidence
   const [pairs,setPairs]=useState(initial?.pairs ?? [])
   const [pending,setPending]=useState(null)
@@ -104,10 +109,33 @@ function Comparison({page,drawing,saved,onSave,setDirty}) {
     } finally {setBusy(false)}
   }
   const locked=!!saved || done || busy
+  function suggest() {
+    setError('')
+    try {
+      const plan=imageOutline(planImage.current)
+      const site=imageOutline(siteImage.current)
+      if (!plan || !site) {
+        setError('No clear single outline in the '+(!plan?'drawing':'photo')+'. Pair landmarks manually.')
+        return
+      }
+      const points=plan.map((drawing,i)=>({drawing,photo:site[i]}))
+      assessSite({pairs:points,...size,threshold:1})
+      setCorner(0)
+      setProposal(points)
+    } catch {
+      setError('Could not align these outlines. Pair landmarks manually.')
+    }
+  }
   function mark(event,side) {
-    if (locked || !size || !photo || warning || pairs.length>=26 || !!pending!==(side==='photo')) return
+    if (locked || !size || !photo) return
+    if (!proposal && (warning || pairs.length>=26 || !!pending!==(side==='photo'))) return
     const rect=event.currentTarget.getBoundingClientRect()
     const point=[(event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height]
+    setError('')
+    if (proposal) {
+      setProposal(proposal.map((pair,i)=>i===corner?{...pair,[side]:point}:pair))
+      return
+    }
     if (!pending) setPending(point)
     else {setPairs([...pairs,{drawing:pending,photo:point}]);setPending(null)}
   }
@@ -157,7 +185,26 @@ function Comparison({page,drawing,saved,onSave,setDirty}) {
       <label><input type="checkbox" name="confirmed" required /> I confirmed this is the applicable approved drawing.</label>
     </fieldset>}
     {photo && !saved && <p>Use one flat surface. Pair four fixed corners in perimeter order (A1–A4), then two other stationary landmarks (C1–C2) spaced apart inside it. Finally pair each feature to inspect (P1–P20). Use the same locations in both views.</p>}
-    {photo && !locked && <div className="site-actions">
+    {proposal && <div className="site-findings">
+      <strong>Review suggested outlines</strong>
+      <p>Confirm that A1–A4 mark the same physical corners in both images. Select a corner and click either view to correct it. The detector only checks outline shape.</p>
+      <div className="site-actions">
+        <select aria-label="Adjust corner" value={corner} onChange={e=>setCorner(Number(e.target.value))}>
+          {proposal.map((_,i)=><option key={i} value={i}>{tag(i)}</option>)}
+        </select>
+        <Button type="button" onClick={()=>{
+          try {
+            assessSite({pairs:proposal,...size,threshold:1})
+            setPairs(proposal)
+            setProposal(null)
+            setError('')
+          } catch(err) {setError(err.message)}
+        }}>Confirm corners</Button>
+        <Button type="button" variant="secondary" onClick={()=>{setProposal(null);setError('')}}>Use manual points</Button>
+      </div>
+    </div>}
+    {photo && !locked && !proposal && <div className="site-actions">
+      {!pairs.length && !pending && <Button type="button" disabled={!size} onClick={suggest}>Suggest corners</Button>}
       <strong aria-live="polite">{warning?'Check references or undo the last pair':pairs.length===26?'Point limit reached':tag(pairs.length)+' · Select on '+(pending?'photo':'drawing')}</strong>
       <Button type="button" variant="secondary" disabled={!pending&&!pairs.length} onClick={()=>pending?setPending(null):setPairs(pairs.slice(0,-1))}>Undo</Button>
     </div>}
@@ -169,12 +216,12 @@ function Comparison({page,drawing,saved,onSave,setDirty}) {
         <strong>{side==='drawing'?'Drawing · rings show projected positions':'Site image'}</strong>
         <div className={'site-view '+side} onClick={e=>mark(e,side)}>
           {side==='drawing'?<>
-            <img src={api+page.imageUrl} alt="Drawing page" onError={()=>setImageError(true)} onLoad={e=>setSize({width:e.target.naturalWidth,height:e.target.naturalHeight})}/>
+            <img ref={planImage} crossOrigin="anonymous" src={api+page.imageUrl} alt="Drawing page" onError={()=>setImageError(true)} onLoad={e=>setSize({width:e.target.naturalWidth,height:e.target.naturalHeight})}/>
             {result && photo && <Overlay photo={photo.url} h={result.forward} pairs={pairs} opacity={opacity}/>}
             {result?.findings.map((f,i)=><i key={i} style={percent(f.mapped)} title={'P'+(i+1)+' projected'}/>)}
             {pending && <b style={percent(pending)}>{tag(pairs.length)}</b>}
-          </>:<img src={photo.url} alt="Site capture"/>}
-          {pairs.map((pair,i)=><b key={i} style={percent(pair[side])}>{tag(i)}</b>)}
+          </>:<img ref={siteImage} src={photo.url} alt="Site capture"/>}
+          {(proposal ?? pairs).map((pair,i)=><b className={proposal && corner===i?"site-selected":""} key={i} style={percent(pair[side])}>{tag(i)}</b>)}
         </div>
       </div>)}
     </div>
