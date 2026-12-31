@@ -368,7 +368,7 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
                 )
                 const existingSheet = await tx.sheet.findUnique({
                     where: { pageId: page.id },
-                    select: { id: true, reviewStatus: true }
+                    select: { id: true, reviewStatus: true, evidence:true, updatedAt:true }
                 })
 
                 if (!existingSheet) {
@@ -378,11 +378,13 @@ export const processAnalysisRun = async ({ analysisId, userId }) => {
                             pageId: page.id
                         }
                     })
-                } else if (!pageResult.textOnly && shouldRefreshExtractedSheet(
+                } else if ((!pageResult.textOnly || ['PDF text fallback','OCR fallback'].includes(
+                    existingSheet.evidence?._extraction?.mode
+                )) && shouldRefreshExtractedSheet(
                     existingSheet.reviewStatus
                 )) {
                     await tx.sheet.updateMany({
-                        where: { id: existingSheet.id, reviewStatus:existingSheet.reviewStatus },
+                        where: { id: existingSheet.id, reviewStatus:existingSheet.reviewStatus, updatedAt:existingSheet.updatedAt },
                         data: sheetData
                     })
                 }

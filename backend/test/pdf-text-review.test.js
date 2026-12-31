@@ -120,3 +120,27 @@ test('OCR pairs two explicit dimensions without model help and ignores equivalen
     assert.match(result.issues[0].explanation, /OCR.*850 mm.*0.65 m/)
     assert.equal(result.issues[0].hasLocation, false)
 })
+
+const emptyReview = async () => ({
+    model:'fixture:free',content:JSON.stringify({sheetNumber:null,title:null,issues:[]})
+})
+test('labelled fallback extracts five exact fields from native text or OCR',async()=>{
+    const values=['A101','Ground Floor Plan','Architectural','B','2026-12-01']
+    const source=['Sheet No: A101','Title: Ground Floor Plan','Discipline: Architectural','Revision: B','Issue date: 2026-12-01'].join('\n')
+    for(const scanned of [true,false]){
+        const result=await review({page:scanned?{pageNumber:1}:{...page,nativeText:source},generate:emptyReview,readScan:async()=>source})
+        const fields=['sheetNumber','title','discipline','revision','issueDate']
+        assert.deepEqual(fields.map(k=>result.sheetMetadata[k].value),values)
+        assert.equal(result.sheetMetadata.confidence,0.5)
+        assert.ok(result.sheetMetadata.revision.evidence.includes(scanned?'OCR':'PDF text'))
+    }
+})
+test('fallback abstains for conflicting revisions, adjacent labels, placeholders and truncated dates',async()=>{
+    const nativeText='Rev: A\nRevision: B\nDiscipline:\nElectrical\nTitle: TBD\n'.padEnd(11980,'x')+'\nIssue Date: 2026-12-01'
+    const {sheetMetadata}=await review({page:{...page,nativeText},generate:emptyReview})
+    for(const name of ['revision','discipline','title','issueDate']) assert.equal(sheetMetadata[name].value,null)
+})
+test('fallback rejects an AI sheet ID found only inside a longer code',async()=>{
+    const {sheetMetadata}=await review({page:{...page,nativeText:'A-1010 Floor Plan '+quote}})
+    assert.equal(sheetMetadata.sheetNumber.value,null)
+})
